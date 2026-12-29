@@ -1,0 +1,340 @@
+import * as THREE from 'three'
+import { CREATURES, type CreatureId } from '../data/creatures.ts'
+import type { ItemId } from '../data/items.ts'
+import type { Effects } from '../combat/effects.ts'
+import { Actor } from '../engine/assets.ts'
+import { sound } from '../engine/audio.ts'
+import { Sculpt, glow, tube, v } from '../engine/sculpt.ts'
+import { resolve } from '../world/colliders.ts'
+import { clamp, height, inVillage, type Point } from '../world/layout.ts'
+import type { Player, Strike, Target } from './player.ts'
+
+type Mode = 'idle' | 'chase' | 'windup' | 'strike' | 'recover' | 'stagger' | 'return' | 'dead'
+type Frame = { mode: Mode; clock: number; speed: number; dt: number }
+type Body = { group: THREE.Group; animate: (frame: Frame) => void; revive?: () => void }
+
+/** O golpe acontece aos 0,7 s nos clipes de ataque dos mobs importados. */
+const CLIP_HIT = 0.7
+
+function animated(kind: Exclude<CreatureId, 'dummy'>): Body {
+  const { model, texture, scale, walk, run, windup } = CREATURES[kind]
+  const actor = new Actor(model, texture)
+  actor.group.scale.setScalar(scale)
+  let last = 0
+  return {
+    group: actor.group,
+    animate({ mode, clock, speed, dt }) {
+      if (mode === 'dead') actor.play('Dead', 0.08)
+      else if (mode === 'stagger') actor.play('Hit', 0.05)
+      else if (mode === 'windup' || mode === 'strike' || mode === 'recover') {
+        const attack = actor.play('Attack', 0.1)
+        // O clipe segue o relógio da simulação: o aviso no chão e o corpo batem juntos.
+        attack.timeScale = 0
+        if (mode === 'windup') last = Math.min(1, clock / windup) * CLIP_HIT
+        else last = Math.min(attack.getClip().duration, last + dt)
+        attack.time = last
+      } else if (speed < 0.25) {
+        const idle = actor.play('Idle', 0.25)
+        // Camuflagem: parado, o Rastejante fica imóvel como um toco qualquer.
+        idle.timeScale = kind === 'hollow' && mode === 'idle' ? 0 : 1
+      } else if (speed < (walk + run) / 2) actor.play('Walk').timeScale = speed / (walk * scale)
+      else actor.play('Run').timeScale = speed / (run * scale)
+      actor.update(dt)
+      if (mode === 'dead') actor.group.scale.setScalar(scale * clamp((3.2 - clock) / 0.7, 0.001, 1))
+    },
+    revive: () => actor.group.scale.setScalar(scale),
+  }
+}
+
+function dummy(): Body {
+  const s = new Sculpt()
+  s.add(tube([v(0, -0.3, 0), v(0, 1, 0)], [0.09, 0.08], 7), 0x7b4f32)
+  s.add(tube([v(0, 0.75, 0), v(0, 0.95, 0), v(0, 1.25, 0), v(0, 1.45, 0)], [[0.17, 0.14], [0.23, 0.19], [0.27, 0.2], [0.12, 0.11]], 9), 0xe2bd5c)
+  s.add(tube([v(-0.62, 1.3, 0), v(0.62, 1.3, 0)], [0.07, 0.07], 7), 0xc99a4a).add(new THREE.IcosahedronGeometry(0.2, 1), 0xeccb74, { at: [0, 1.66, 0] })
+  for (const y of [0.92, 1.2]) s.add(new THREE.TorusGeometry(0.235, 0.028, 5, 12), 0x8a5331, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], scale: [1.08, 0.86, 1] })
+  s.add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 14), 0xfff4e0, { at: [0, 1.15, 0.2], rot: [Math.PI / 2, 0, 0] }).add(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12), 0xc9503f, { at: [0, 1.15, 0.2], rot: [Math.PI / 2, 0, 0] })
+  const tilt = new THREE.Group().add(s.mesh())
+  const group = new THREE.Group().add(tilt)
+  return {
+    group,
+    animate({ mode, clock }) {
+      tilt.rotation.x = mode === 'dead' ? -1.4 * Math.min(1, clock * 4) : mode === 'stagger' ? -Math.sin(clock * 22) * 0.28 * Math.max(0, 1 - clock * 2.6) : 0
+    },
+  }
+}
+
+type Shot = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; damage: number; from: Point }
+export type Hooks = {
+  effects: Effects
+  damaged: (at: THREE.Vector3, amount: number, strong: boolean) => void
+  /** Chamado uma única vez por morte; é o único lugar de onde sai recompensa. */
+  killed: (monster: Monster, drops: ItemId[]) => void
+}
+
+export class Monster implements Target {
+  readonly kind: CreatureId
+  readonly body: Body
+  readonly position: THREE.Vector3
+  readonly radius: number
+  hp: number
+  mode: Mode = 'idle'
+  private readonly home: Point
+  private yaw: number
+  private clock = Math.random() * 2
+  private speed = 0
+  private wander: Point
+  private burn = 0
+  private burnTick = 0
+  private hitPlayer = false
+  private cancel: () => void = () => {}
+  private readonly hooks: Hooks
+
+  constructor(kind: CreatureId, home: Point, hooks: Hooks, yaw = Math.random() * 6) {
+    this.kind = kind
+    this.home = home
+    this.hooks = hooks
+    this.yaw = yaw
+    this.wander = home
+    this.radius = CREATURES[kind].radius
+    this.hp = CREATURES[kind].hp
+    this.body = kind === 'dummy' ? dummy() : animated(kind)
+    this.position = new THREE.Vector3(home.x, height(home.x, home.z), home.z)
+  }
+
+  get alive(): boolean {
+    return this.mode !== 'dead'
+  }
+  get engaged(): boolean {
+    return this.alive && !['idle', 'return'].includes(this.mode) && this.kind !== 'dummy'
+  }
+  private enter(mode: Mode): void {
+    if (this.mode === 'windup' && mode !== 'strike') this.cancel()
+    this.mode = mode
+    this.clock = 0
+  }
+
+  hurt(damage: number, { heavy, flame }: Pick<Strike, 'heavy' | 'flame'>, from: Point): void {
+    if (!this.alive) return
+    this.hp -= damage
+    const at = this.position.clone().add(new THREE.Vector3(0, 1.1, 0))
+    this.hooks.damaged(at, damage, heavy || flame)
+    this.hooks.effects.burst(at, flame ? 0xff8a3a : 0xfff0c0, flame ? 18 : 9, { bright: 1.9 })
+    if (flame) [this.burn, this.burnTick] = [3, 1]
+    if (this.hp <= 0) return this.die()
+    if (this.kind !== 'dummy') {
+      const away = Math.atan2(this.position.x - from.x, this.position.z - from.z)
+      const push = heavy ? 0.9 : 0.25
+      this.position.x += Math.sin(away) * push
+      this.position.z += Math.cos(away) * push
+    }
+    // Golpe leve não interrompe um ataque já anunciado; o pesado, sim.
+    if (heavy || !['windup', 'strike'].includes(this.mode)) this.enter('stagger')
+  }
+  stagger(): void {
+    if (this.alive) this.enter('stagger')
+  }
+  private die(): void {
+    this.enter('dead')
+    this.burn = 0
+    this.hooks.effects.burst(this.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x9fe8d0, 22, { speed: 2.4, gravity: -1.2, life: 0.9, bright: 1.5 })
+    this.hooks.killed(this, CREATURES[this.kind].drops.filter((d) => Math.random() < d.chance).map((d) => d.item))
+  }
+
+  private move(to: Point, speed: number, dt: number, keepFacing = false): void {
+    const angle = Math.atan2(to.x - this.position.x, to.z - this.position.z)
+    if (!keepFacing) this.turn(angle, 8, dt)
+    this.speed += (speed - this.speed) * (1 - Math.exp(-6 * dt))
+    const heading = keepFacing ? angle : this.yaw
+    this.position.x += Math.sin(heading) * this.speed * dt
+    this.position.z += Math.cos(heading) * this.speed * dt
+  }
+  private turn(angle: number, rate: number, dt: number): void {
+    this.yaw += Math.atan2(Math.sin(angle - this.yaw), Math.cos(angle - this.yaw)) * (1 - Math.exp(-rate * dt))
+  }
+
+  update(dt: number, player: Player, shots: Shot[], scene: THREE.Object3D): void {
+    const stats = CREATURES[this.kind]
+    this.clock += dt
+    const distance = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z)
+    this.body.group.visible = distance < 95 && !(this.mode === 'dead' && this.clock > 3.2)
+    if (this.mode === 'dead') {
+      const wait = this.kind === 'dummy' ? 4 : 50
+      if (this.clock > wait && (this.kind === 'dummy' || distance > 26)) this.respawn()
+    } else if (this.burn > 0) {
+      this.burn -= dt
+      this.burnTick -= dt
+      if (this.burnTick <= 0) {
+        this.burnTick = 1
+        this.hp -= 4
+        const at = this.position.clone().add(new THREE.Vector3(0, 1, 0))
+        this.hooks.damaged(at, 4, false)
+        this.hooks.effects.burst(at, 0xff8a3a, 6, { gravity: -2, bright: 2 })
+        if (this.hp <= 0) this.die()
+      }
+    }
+
+    const angle = Math.atan2(player.position.x - this.position.x, player.position.z - this.position.z)
+    const safe = player.mode === 'dead' || inVillage(player.position.x, player.position.z)
+    const fromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z)
+    if (this.kind === 'dummy') {
+      if (this.mode === 'stagger' && this.clock > 0.5) this.enter('idle')
+    } else if (this.mode === 'idle') {
+      if (!safe && distance < stats.sight) this.enter('chase')
+      else if (this.kind !== 'hollow') {
+        const reached = Math.hypot(this.wander.x - this.position.x, this.wander.z - this.position.z) < 0.8
+        if (reached || this.clock > 9) {
+          const a = Math.random() * 6.28
+          this.wander = { x: this.home.x + Math.cos(a) * 6 * Math.random(), z: this.home.z + Math.sin(a) * 6 * Math.random() }
+          this.clock = 0
+        }
+        if (this.clock > 2.5) this.move(this.wander, 1.3, dt)
+        else this.speed *= 0.9
+      }
+    } else if (this.mode === 'chase') {
+      if (safe || fromHome > 30 || distance > stats.sight * 2.2) this.enter('return')
+      else if (stats.style === 'ranged' && distance < 5) {
+        this.move({ x: this.position.x * 2 - player.position.x, z: this.position.z * 2 - player.position.z }, stats.speed, dt)
+        // Encurralado, atira mesmo de perto em vez de correr contra a parede para sempre.
+        if (this.clock > 1.4) this.begin(player, angle)
+      } else if (distance > stats.reach) this.move(player.position, stats.speed, dt)
+      else {
+        this.speed *= 0.85
+        this.turn(angle, 9, dt)
+        if (this.clock > 0.45) this.begin(player, angle)
+      }
+    } else if (this.mode === 'windup') {
+      this.speed *= 0.8
+      if (stats.style === 'ranged') this.turn(angle, 10, dt)
+      if (this.clock >= stats.windup) this.release(player, shots, scene)
+    } else if (this.mode === 'strike') {
+      if (stats.style === 'charge') {
+        this.speed = 15
+        this.position.x += Math.sin(this.yaw) * 15 * dt
+        this.position.z += Math.cos(this.yaw) * 15 * dt
+        if (!this.hitPlayer && distance < this.radius + 0.85) this.touch(player)
+      }
+      if (this.clock > (stats.style === 'charge' ? 0.62 : 0.3)) this.enter('recover')
+    } else if (this.mode === 'recover') {
+      this.speed *= 0.88
+      if (this.clock > stats.recover) this.enter('chase')
+    } else if (this.mode === 'stagger') {
+      this.speed *= 0.7
+      if (this.clock > 0.55) this.enter('chase')
+    } else if (this.mode === 'return') {
+      this.move(this.home, stats.speed, dt)
+      if (!safe && distance < stats.sight * 0.7 && fromHome < 22) this.enter('chase')
+      if (fromHome < 1.5) {
+        this.hp = stats.hp
+        this.enter('idle')
+      }
+    }
+
+    if (this.kind !== 'dummy') resolve(this.position, this.radius * 0.8)
+    this.position.y = height(this.position.x, this.position.z)
+    if (!this.body.group.visible) return
+    this.body.group.position.copy(this.position)
+    this.body.group.rotation.y = this.yaw
+    this.body.animate({ mode: this.mode, clock: this.clock, speed: this.speed, dt })
+  }
+
+  private begin(player: Player, angle: number): void {
+    const stats = CREATURES[this.kind]
+    this.enter('windup')
+    this.hitPlayer = false
+    sound.warn()
+    if (stats.style === 'charge') {
+      this.yaw = angle
+      this.cancel = this.hooks.effects.telegraph('line', { ...this.flat() }, angle, { length: 10, width: 1.9 }, stats.windup)
+    } else if (stats.style === 'ranged') this.cancel = this.hooks.effects.telegraph('circle', { x: player.position.x, z: player.position.z }, 0, { length: 0.9, width: 0 }, stats.windup)
+    else {
+      this.yaw = angle
+      this.cancel = this.hooks.effects.telegraph('circle', this.blow(), 0, { length: stats.area, width: 0 }, stats.windup)
+    }
+  }
+  /** Centro do golpe corpo a corpo: um pouco à frente da criatura. */
+  private blow(): Point {
+    const ahead = CREATURES[this.kind].ahead
+    return { x: this.position.x + Math.sin(this.yaw) * ahead, z: this.position.z + Math.cos(this.yaw) * ahead }
+  }
+  private flat = (): Point => ({ x: this.position.x, z: this.position.z })
+
+  private release(player: Player, shots: Shot[], scene: THREE.Object3D): void {
+    const stats = CREATURES[this.kind]
+    this.enter('strike')
+    if (stats.style === 'melee') {
+      const at = this.blow()
+      this.hooks.effects.ring(at, stats.area, 0xffb45a)
+      this.hooks.effects.burst(new THREE.Vector3(at.x, height(at.x, at.z) + 0.2, at.z), 0xa8845c, 14, { speed: 3 + stats.area, size: 0.09, bright: 0.9 })
+      sound.heavy()
+      if (Math.hypot(at.x - player.position.x, at.z - player.position.z) < stats.area + 0.3) this.touch(player)
+    } else if (stats.style === 'ranged') {
+      const start = this.position.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.5, 1.05, Math.cos(this.yaw) * 0.5))
+      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), glow(0xffb066, 1.3))
+      mesh.position.copy(start)
+      scene.add(mesh)
+      const velocity = player.position.clone().add(new THREE.Vector3(0, 1, 0)).sub(start).normalize().multiplyScalar(17)
+      shots.push({ mesh, velocity, life: 1.4, damage: stats.damage, from: this.flat() })
+      sound.swing()
+    } else sound.dodge()
+  }
+  private touch(player: Player): void {
+    this.hitPlayer = true
+    if (player.receive(CREATURES[this.kind].damage, this.position) === 'parried') this.stagger()
+  }
+  private respawn(): void {
+    this.hp = CREATURES[this.kind].hp
+    this.position.set(this.home.x, height(this.home.x, this.home.z), this.home.z)
+    this.body.revive?.()
+    this.enter('idle')
+  }
+}
+
+export class Bestiary {
+  readonly group = new THREE.Group()
+  readonly monsters: Monster[] = []
+  private shots: Shot[] = []
+  private readonly hooks: Hooks
+  constructor(hooks: Hooks) {
+    this.hooks = hooks
+  }
+
+  spawn(kind: CreatureId, home: Point, yaw?: number): void {
+    const monster = new Monster(kind, home, this.hooks, yaw)
+    this.monsters.push(monster)
+    this.group.add(monster.body.group)
+  }
+
+  /** Resolve um golpe do jogador contra tudo no arco. Devolve quantos acertou. */
+  strike(player: Player, strike: Strike): number {
+    let hits = 0
+    for (const m of this.monsters) {
+      if (!m.alive) continue
+      const [dx, dz] = [m.position.x - player.position.x, m.position.z - player.position.z]
+      const distance = Math.hypot(dx, dz)
+      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - player.yaw), Math.cos(Math.atan2(dx, dz) - player.yaw)))
+      if (distance > strike.reach + m.radius || (off > strike.arc && distance > m.radius + 0.4)) continue
+      m.hurt(strike.damage, strike, player.position)
+      hits++
+    }
+    return hits
+  }
+
+  update(dt: number, player: Player): void {
+    for (const monster of this.monsters) monster.update(dt, player, this.shots, this.group)
+    this.shots = this.shots.filter((shot) => {
+      shot.life -= dt
+      shot.velocity.y -= 1.5 * dt
+      shot.mesh.position.addScaledVector(shot.velocity, dt)
+      const { x, y, z } = shot.mesh.position
+      const close = Math.hypot(x - player.position.x, z - player.position.z) < 0.5 && y > player.position.y && y < player.position.y + 1.9
+      // Uma esquiva atravessa o projétil; ele segue voando.
+      const landed = close && player.receive(shot.damage, shot.from) !== 'dodged'
+      if (!landed && shot.life > 0 && y > height(x, z)) return true
+      this.hooks.effects.burst(shot.mesh.position, 0xffb066, 6)
+      this.group.remove(shot.mesh)
+      shot.mesh.geometry.dispose()
+      ;(shot.mesh.material as THREE.Material).dispose()
+      return false
+    })
+  }
+}

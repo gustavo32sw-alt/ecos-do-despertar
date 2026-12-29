@@ -1,0 +1,131 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { outlineMaterial, smoothNormals, toon } from './sculpt.ts'
+
+/** Feitos no Blockbench sobre o corpo base; ver tools/personagens. */
+export const CHARACTERS = ['viajante', 'viajante_f', 'goblin', 'mira', 'borin', 'lyra', 'eldric'] as const
+export type CharacterName = (typeof CHARACTERS)[number]
+const MODELS = [
+  ...CHARACTERS,
+  'mob_bolota', 'mob_galho', 'mob_musgoso', 'mob_cogumelao', 'lobo_branco', 'lobo_marrom', 'lobo_cinza', 'tharok', 'espada_espadachim',
+  'commontree_3', 'commontree_5', 'pine_4', 'pine_5', 'twistedtree_1', 'deadtree_1', 'bush_common', 'bush_common_flowers', 'fern_1', 'mushroom_common', 'rock_medium_1', 'rock_medium_2', 'rock_medium_3', 'flower_3_group', 'flower_4_group',
+] as const
+const TEXTURES = [
+  'mobs.webp', 'lobos.webp', 'tharok.webp', 'personagem_base.webp', 'personagem_goblin.webp', 'paleta_espadachim.png',
+  'paleta_viajante.png', 'paleta_viajante_f.png', 'paleta_goblin.png', 'paleta_mira.png', 'paleta_borin.png', 'paleta_lyra.png', 'paleta_eldric.png',
+  'bark_normaltree.webp', 'bark_twistedtree.webp', 'bark_deadtree.webp', 'leaves_normaltree_c.webp', 'leaves_cerejeira.webp', 'leaf_pine_c.webp', 'leaves_twistedtree_c.webp', 'leaves.webp', 'flowers.webp', 'mushrooms.webp', 'rocks_diffuse.webp',
+] as const
+export type ModelName = (typeof MODELS)[number]
+export type TextureName = (typeof TEXTURES)[number]
+type Gltf = { scene: THREE.Group; animations: THREE.AnimationClip[] }
+
+const models = new Map<ModelName, Gltf>()
+const textures = new Map<TextureName, THREE.Texture>()
+
+/** Carrega tudo; numa nova tentativa, busca só o que faltou. */
+export async function loadAssets(progress: (done: number, total: number) => void): Promise<void> {
+  const total = MODELS.length + TEXTURES.length
+  const tick = () => progress(models.size + textures.size, total)
+  const [gltf, image] = [new GLTFLoader(), new THREE.TextureLoader()]
+  const base = `${import.meta.env.BASE_URL}assets/`
+  const results = await Promise.allSettled([
+    ...MODELS.filter((name) => !models.has(name)).map(async (name) => {
+      const file = await gltf.loadAsync(`${base}models/${name}.glb`)
+      models.set(name, { scene: file.scene, animations: file.animations })
+      tick()
+    }),
+    ...TEXTURES.filter((name) => !textures.has(name)).map(async (name) => {
+      const map = await image.loadAsync(`${base}textures/${name}`)
+      map.colorSpace = THREE.SRGBColorSpace
+      map.flipY = false
+      map.wrapS = map.wrapT = THREE.RepeatWrapping
+      map.anisotropy = 4
+      if (name.startsWith('paleta')) {
+        // Paleta de cores chapadas: filtrar misturaria quadradinhos vizinhos.
+        map.magFilter = map.minFilter = THREE.NearestFilter
+        map.generateMipmaps = false
+      }
+      textures.set(name, map)
+      tick()
+    }),
+  ])
+  const missing = [...MODELS.filter((name) => !models.has(name)), ...TEXTURES.filter((name) => !textures.has(name))]
+  if (missing.length) {
+    for (const result of results) if (result.status === 'rejected') console.error(result.reason)
+    throw new Error(`Não foi possível carregar: ${missing.join(', ')}`)
+  }
+}
+
+export const texture = (name: TextureName) => textures.get(name)!
+
+/** Geometrias de um modelo por material, para instanciar árvores e plantas. */
+export function parts(name: ModelName): { material: string; geometry: THREE.BufferGeometry }[] {
+  const found: { material: string; geometry: THREE.BufferGeometry }[] = []
+  models.get(name)!.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) found.push({ material: (node.material as THREE.Material).name, geometry: node.geometry })
+  })
+  return found
+}
+
+const outline = outlineMaterial(0.012)
+/** Cópia do modelo com material toon e contorno, dividindo geometria com as outras cópias. */
+export function instantiate(name: ModelName, materialFor: (name: string) => THREE.Material): THREE.Group {
+  const copy = clone(models.get(name)!.scene) as THREE.Group
+  const meshes: THREE.Mesh[] = []
+  copy.traverse((node) => {
+    if (node instanceof THREE.Mesh) meshes.push(node)
+  })
+  for (const mesh of meshes) {
+    if (!mesh.geometry.attributes.aSmooth) mesh.geometry.setAttribute('aSmooth', smoothNormals(mesh.geometry))
+    mesh.material = materialFor((mesh.material as THREE.Material).name)
+    mesh.castShadow = true
+    mesh.frustumCulled = false
+    const shell = mesh.clone()
+    shell.material = outline
+    shell.castShadow = false
+    if (mesh instanceof THREE.SkinnedMesh) (shell as THREE.SkinnedMesh).bind(mesh.skeleton, mesh.bindMatrix)
+    mesh.parent!.add(shell)
+  }
+  return copy
+}
+
+const skins = new Map<TextureName, THREE.Material>()
+export function skin(name: TextureName): THREE.Material {
+  if (!skins.has(name)) skins.set(name, toon({ map: texture(name), rim: 0.3 }))
+  return skins.get(name)!
+}
+
+/** Criatura com esqueleto e clipes prontos. */
+export class Actor {
+  readonly group: THREE.Group
+  private mixer: THREE.AnimationMixer
+  private actions = new Map<string, THREE.AnimationAction>()
+  private playing?: THREE.AnimationAction
+
+  constructor(model: ModelName, map: TextureName) {
+    this.group = instantiate(model, () => skin(map))
+    this.mixer = new THREE.AnimationMixer(this.group)
+    for (const clip of models.get(model)!.animations) {
+      const action = this.mixer.clipAction(clip)
+      if (!['Idle', 'Walk', 'Run'].includes(clip.name)) {
+        action.setLoop(THREE.LoopOnce, 1)
+        action.clampWhenFinished = true
+      }
+      this.actions.set(clip.name, action)
+    }
+  }
+
+  play(name: string, fade = 0.18): THREE.AnimationAction {
+    const next = this.actions.get(name)!
+    if (next !== this.playing) {
+      next.reset().play()
+      if (this.playing) next.crossFadeFrom(this.playing, fade, false)
+      this.playing = next
+    }
+    return next
+  }
+  update(dt: number): void {
+    this.mixer.update(dt)
+  }
+}

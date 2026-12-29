@@ -1,0 +1,59 @@
+import { edgeDistance, type Point } from './layout.ts'
+
+type Circle = Point & { r: number }
+type Box = Point & { hw: number; hd: number; angle: number; height: number }
+
+const circles: Circle[] = []
+const boxes: Box[] = []
+
+export const addCircle = (x: number, z: number, r: number) => circles.push({ x, z, r })
+export const addBox = (x: number, z: number, w: number, d: number, angle = 0, height = 4) =>
+  boxes.push({ x, z, hw: w / 2, hd: d / 2, angle, height })
+
+const toLocal = (box: Box, x: number, z: number): [number, number] => {
+  const [cos, sin] = [Math.cos(box.angle), Math.sin(box.angle)]
+  const [dx, dz] = [x - box.x, z - box.z]
+  return [dx * cos - dz * sin, dx * sin + dz * cos]
+}
+
+/** Empurra um corpo circular para fora dos obstáculos e para dentro do limite do mapa. */
+export function resolve(position: Point, radius: number): void {
+  for (const c of circles) {
+    const [dx, dz] = [position.x - c.x, position.z - c.z]
+    const reach = c.r + radius
+    const distance = Math.hypot(dx, dz)
+    if (distance < reach && distance > 1e-5) {
+      position.x = c.x + (dx / distance) * reach
+      position.z = c.z + (dz / distance) * reach
+    }
+  }
+  for (const box of boxes) {
+    const [lx, lz] = toLocal(box, position.x, position.z)
+    const [ex, ez] = [box.hw + radius, box.hd + radius]
+    if (Math.abs(lx) >= ex || Math.abs(lz) >= ez) continue
+    const pushX = ex - Math.abs(lx) < ez - Math.abs(lz)
+    const nx = pushX ? Math.sign(lx || 1) * ex : lx
+    const nz = pushX ? lz : Math.sign(lz || 1) * ez
+    const [cos, sin] = [Math.cos(box.angle), Math.sin(box.angle)]
+    position.x = box.x + nx * cos + nz * sin
+    position.z = box.z - nx * sin + nz * cos
+  }
+  const edge = edgeDistance(position.x, position.z) + radius
+  if (edge > 0) {
+    const step = 0.05
+    const gx = edgeDistance(position.x + step, position.z) - edgeDistance(position.x - step, position.z)
+    const gz = edgeDistance(position.x, position.z + step) - edgeDistance(position.x, position.z - step)
+    const length = Math.hypot(gx, gz) || 1
+    position.x -= (gx / length) * edge
+    position.z -= (gz / length) * edge
+  }
+}
+
+/** Há uma construção neste ponto? Usado pela câmera e pela linha de visão das interações. */
+export function blocked(x: number, y: number, z: number, ground: number, margin = 0.25): boolean {
+  return boxes.some((box) => {
+    if (y > ground + box.height + margin) return false
+    const [lx, lz] = toLocal(box, x, z)
+    return Math.abs(lx) < box.hw + margin && Math.abs(lz) < box.hd + margin
+  })
+}
