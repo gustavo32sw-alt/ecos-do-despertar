@@ -5,7 +5,7 @@ import type { GameState } from '../game/state.ts'
 import { Sculpt, glow, place, toon, tube, v } from '../engine/sculpt.ts'
 import { addBox, addCircle } from './colliders.ts'
 import { MINE_PLAN, dungeonCells } from './dungeon.ts'
-import { MINE_BOUNDS, PLACES, ROOMS, at, ceiling, height, mineEdge, noise, random, smoothstep, type Point } from './layout.ts'
+import { MINE_BOUNDS, PLACES, ROOMS, at, ceiling, forestAt, height, mineEdge, noise, random, smoothstep, type Point } from './layout.ts'
 import { MAP_SCALE } from './ground.ts'
 import type { Spot } from './props.ts'
 import { barriers, reserve } from './village.ts'
@@ -15,10 +15,10 @@ const PLANK = 0xa9774a
 const IRON = 0x4b5160
 const ROCK = [0x8d8a96, 0x7a7786, 0x9a96a0]
 
-/** Portas entre os setores: cada lado sabe onde o outro deixa o jogador. */
+/** Portas entre os setores: lado externo acompanha `NORTH_GAP`, interno fica em x > 228. */
 export const DOORS = {
-  mouth: { outside: at(182.5, 211.6), inside: at(244.6, 214) },
-  passage: { outside: at(25, 211.6), inside: at(316, 286) },
+  mouth: { outside: forestAt(182.5, 211.6), inside: at(244.6, 214) },
+  passage: { outside: forestAt(25, 211.6), inside: at(316, 286) },
 }
 
 export function pickaxe(): THREE.Group {
@@ -51,7 +51,6 @@ export function paintMine(): HTMLCanvasElement {
   return canvas
 }
 
-/** Chão e teto em malhas facetadas que se cruzam dentro da parede: a rocha fecha sozinha. */
 function cave(): THREE.Group {
   const step = 0.9
   const [nx, nz] = [Math.ceil((MINE_BOUNDS.maxX - MINE_BOUNDS.minX) / step), Math.ceil((MINE_BOUNDS.maxZ - MINE_BOUNDS.minZ) / step)]
@@ -84,8 +83,7 @@ function cave(): THREE.Group {
       for (let i = 0; i < nx; i++) {
         const k = j * (nx + 1) + i
         const [a, b, c, d] = [corners[k], corners[k + 1], corners[k + nx + 1], corners[k + nx + 2]]
-        triangle(a, b, c)
-        triangle(b, d, c)
+        triangle(a, b, c); triangle(b, d, c)
       }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
@@ -126,14 +124,11 @@ function cart(ore: number): THREE.Group {
   return s.mesh()
 }
 
-/** Símbolos das três inscrições, os mesmos que os selos das ruínas vão usar. */
 export function glyph(kind: 'root' | 'flame' | 'star', material: THREE.Material): THREE.Group {
   const group = new THREE.Group()
   const bar = (x: number, y: number, w: number, h: number, turn = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), material)
-    mesh.position.set(x, y, 0)
-    mesh.rotation.z = turn
-    group.add(mesh)
+    mesh.position.set(x, y, 0); mesh.rotation.z = turn; group.add(mesh)
   }
   if (kind === 'root') {
     bar(0, 0.16, 0.09, 0.62)
@@ -141,17 +136,14 @@ export function glyph(kind: 'root' | 'flame' | 'star', material: THREE.Material)
     bar(0, -0.3, 0.08, 0.36)
   } else if (kind === 'flame') {
     for (const side of [-1, 1]) { bar(side * 0.17, -0.18, 0.08, 0.46, side * -0.35); bar(side * 0.13, 0.2, 0.08, 0.48, side * 0.5) }
-    bar(0, -0.38, 0.32, 0.08)
-    bar(0, -0.12, 0.08, 0.26)
+    bar(0, -0.38, 0.32, 0.08); bar(0, -0.12, 0.08, 0.26)
   } else for (let i = 0; i < 4; i++) bar(0, 0, i % 2 ? 0.07 : 0.1, i % 2 ? 0.56 : 0.98, (i * Math.PI) / 4)
   return group
 }
 
-/** Cristal facetado; o material precisa de `vertexColors`. */
 export const shard = (h: number, r: number, material: THREE.Material) => {
   const top = h - r * 1.5
   const geometry = mergeGeometries([new THREE.CylinderGeometry(r, r * 0.72, top, 6).translate(0, top / 2, 0), new THREE.ConeGeometry(r, r * 1.5, 6).translate(0, h - r * 0.75, 0)]).toNonIndexed()
-  // Cada face tem um tom fixo, mais claro na ponta: brilho próprio, mas com volume.
   const tones: number[] = []
   const y = geometry.attributes.position
   const n = geometry.attributes.normal
@@ -164,7 +156,7 @@ export const shard = (h: number, r: number, material: THREE.Material) => {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3))
   return new THREE.Mesh(geometry, material)
 }
-/** Arco de pedra com a estrela no alto. */
+
 export const arch = (runeGlow: THREE.Material) => {
   const s = new Sculpt()
   for (const side of [-1, 1]) s.box(1, 4, 1.1, 0x8f8ba0, { at: [side * 2, 1.9, 0] }).box(1.3, 0.5, 1.4, 0x77738a, { at: [side * 2, 0.2, 0] }).box(1.2, 0.4, 1.3, 0x77738a, { at: [side * 2, 3.7, 0] })
@@ -203,7 +195,6 @@ export function buildMine() {
     where.add(point)
   }
 
-  // Escoras de madeira ao longo das galerias.
   const frame = (from: Point, to: Point, t: number, half: number, light = 0) => {
     const p = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t }
     const turn = Math.atan2(to.x - from.x, to.z - from.z)
@@ -228,7 +219,7 @@ export function buildMine() {
   frame(ROOMS.front, ROOMS.chamber, 0.32, 3.15, 26)
   rails(wood, [at(242.5, 213.6), at(256, 217), at(268, 221), at(281, 230), at(291, 235)])
   inside.add(wood.mesh())
-  // rot-js desenha uma malha secundária de entulho na câmara, sem fechar o percurso da missão.
+
   const debrisPlan = dungeonCells(MINE_PLAN.width, MINE_PLAN.height, MINE_PLAN.seed)
   const debrisRnd = random(318254)
   const looseStone = new Sculpt(false)
@@ -248,7 +239,6 @@ export function buildMine() {
   const day = new THREE.PointLight(0xfff0d0, 9, 15, 1.2)
   inside.add(put(day, at(241.6, 213.8), 0, 2.6))
 
-  // Entulho solto junto das paredes.
   const debris = new Sculpt()
   for (let i = 0; i < 260; i++) {
     const p = { x: MINE_BOUNDS.minX + rnd() * 108, z: MINE_BOUNDS.minZ + rnd() * 106 }
@@ -259,7 +249,6 @@ export function buildMine() {
   }
   inside.add(debris.mesh())
 
-  // Desabamento entre a frente de trabalho e a câmara.
   const block = at(303.2, 243.8)
   const collapse = new Sculpt()
   for (let i = 0; i < 26; i++) {
@@ -271,7 +260,6 @@ export function buildMine() {
   inside.add(rubble)
   const clearRubble = addBox(block.x, block.z, 9, 3, -0.964, 8)
 
-  // Minério: ferro nas galerias, Pedraluz (violeta) mais no fundo. O azul é só da história.
   const vein = (iron: boolean) => {
     const s = new Sculpt()
     for (let i = 0; i < 4; i++) s.add(new THREE.IcosahedronGeometry(0.62 - i * 0.09, 0), iron ? [0x575361, 0x4b4855][i % 2] : [0x7d7694, 0x6c6584][i % 2], { at: [Math.cos(i * 2.2) * 0.42, 0.25 + i * 0.16, Math.sin(i * 2.2) * 0.36], rot: [i * 2, i, 0] })
@@ -295,7 +283,6 @@ export function buildMine() {
     add(inside, { id: `vein_${i}`, kind: 'gather', label: iron ? 'Minerar ferro' : 'Minerar Pedraluz', mesh: vein(iron), item: iron ? 'iron_ore' : 'pedraluz', regrow: 90, tool: true }, p, i)
   })
 
-  // Câmara: o conjunto azul que responde, e as inscrições.
   const heart = new THREE.Group()
   for (let i = 0; i < 11; i++) {
     const far = i ? 0.8 + (i % 3) * 0.45 : 0
@@ -325,7 +312,6 @@ export function buildMine() {
   slab('root', at(309, 263), 2.4, 'Raiz', '“Primeiro a Raiz: o que segura não se move.” O traço é fundo e muito mais velho que a vila.')
   slab('flame', at(328, 262), -2.4, 'Chama', '“Depois a Chama: o que move não se apaga.” A pedra esquenta quando você passa a mão.')
 
-  // Porta antiga, no fim. As duas folhas descem quando as três inscrições foram lidas.
   const gateAt = at(316, 289.4)
   const voidMaterial = new THREE.MeshBasicMaterial({ color: 0x0f1220 })
   const beyond = (w: number, h: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2 - 0.1, 0), voidMaterial)
@@ -344,8 +330,8 @@ export function buildMine() {
   add(inside, { id: 'passage_in', kind: 'door', label: 'Seguir pela passagem antiga', mesh: nothing(), to: DOORS.passage.outside, yaw: 0, only: (s) => ways(s).passage }, at(316, 287.9))
   add(inside, { id: 'mine_exit', kind: 'door', label: 'Sair da mina', mesh: nothing(), to: DOORS.mouth.outside, yaw: -Math.PI / 2 }, at(242.6, 213.7))
 
-  // Lado de fora: boca da mina, pátio e o arco onde a passagem termina.
-  const front = at(187, 211.8)
+  // Lado de fora: deslocado por NORTH_GAP (`forestAt`).
+  const front = forestAt(187, 211.8)
   const mouth = new Sculpt()
   for (const side of [-1, 1]) mouth.box(0.55, 4.6, 0.55, WOOD, { at: [side * 2.3, 1.9, 0] }).box(0.3, 1.8, 0.3, PLANK, { at: [side * 1.6, 3.4, 0.05], rot: [0, 0, side * -0.8] })
   mouth.box(6, 0.6, 0.65, WOOD, { at: [0, 4.2, 0] }).box(2.9, 0.75, 0.14, PLANK, { at: [0, 4.95, 0.3] })
@@ -361,11 +347,11 @@ export function buildMine() {
   entrance.add(black)
   outside.add(put(entrance, front, -Math.PI / 2))
   addBox(front.x + 1.2, front.z, 13, 2.2, -Math.PI / 2, 8)
-  add(outside, { id: 'mine_mouth', kind: 'door', label: 'Entrar na mina', mesh: nothing(), to: DOORS.mouth.inside, yaw: Math.PI / 2 }, at(185, 211.8))
+  add(outside, { id: 'mine_mouth', kind: 'door', label: 'Entrar na mina', mesh: nothing(), to: DOORS.mouth.inside, yaw: Math.PI / 2 }, forestAt(185, 211.8))
 
   const yard = PLACES.mine_yard
   const old = new Sculpt()
-  rails(old, [at(166, 207.5), at(176, 210), at(186.4, 211.8)])
+  rails(old, [forestAt(166, 207.5), forestAt(176, 210), forestAt(186.4, 211.8)])
   const lampAt = (p: Point) => {
     const m = stand(p)
     old.add(new THREE.BoxGeometry(0.2, 3.2, 0.2), WOOD, m.clone().multiply(place({ at: [0, 1.5, 0] }))).add(new THREE.BoxGeometry(0.9, 0.14, 0.14), WOOD, m.clone().multiply(place({ at: [0.35, 3, 0] })))
@@ -373,23 +359,23 @@ export function buildMine() {
     lamp(outside, new THREE.Vector3(0.7, 2.64, 0).applyMatrix4(m))
     addCircle(p.x, p.z, 0.2)
   }
-  lampAt(at(181.5, 206.5))
-  lampAt(at(180.5, 217.5))
+  lampAt(forestAt(181.5, 206.5))
+  lampAt(forestAt(180.5, 217.5))
   const pile = (p: Point, count: number) => {
     for (let i = 0; i < count; i++) old.add(new THREE.IcosahedronGeometry(0.4 + rnd() * 0.5, 0), i % 4 ? ROCK[i % 3] : 0xc06a3a, stand({ x: p.x + (rnd() - 0.5) * 2.4, z: p.z + (rnd() - 0.5) * 2.4 }, i, rnd() * 0.5))
     addCircle(p.x, p.z, 1.5)
   }
-  pile(at(166.5, 201.5), 14)
-  pile(at(181, 220.5), 11)
-  outside.add(old.mesh(), put(cart(0x9a5a3c), at(171.6, 208.9), 1.33, 0.1))
-  addCircle(171.6, -208.9, 1)
+  pile(forestAt(166.5, 201.5), 14)
+  pile(forestAt(181, 220.5), 11)
+  const cartPos = forestAt(171.6, 208.9)
+  outside.add(old.mesh(), put(cart(0x9a5a3c), cartPos, 1.33, 0.1))
+  addCircle(cartPos.x, cartPos.z, 1)
 
-  // Barracão com telhado caído.
   const shed = new Sculpt()
   shed.box(4.6, 2.6, 0.2, PLANK, { at: [0, 1.2, -1.7] }).box(0.2, 2.6, 3.4, 0x94683f, { at: [-2.2, 1.2, 0] }).box(4.9, 0.18, 2.3, 0x6d7f5a, { at: [0, 2.7, -0.85], rot: [0.3, 0, 0] }).box(3.4, 0.18, 1.9, 0x7c8f66, { at: [0.9, 1.3, 1.1], rot: [0.95, 0.1, 0.12] })
   for (const [x, z] of [[2.2, -1.6], [2.2, 1.5], [-2.2, 1.6]]) shed.box(0.26, 2.7, 0.26, WOOD, { at: [x, 1.2, z] })
   shed.box(0.9, 0.9, 0.9, PLANK, { at: [-1.3, 0.4, -0.9] }).box(0.7, 0.7, 0.7, 0x94683f, { at: [-0.4, 0.3, -1.1], rot: [0, 0.4, 0] })
-  const shedAt = at(168.5, 220.6)
+  const shedAt = forestAt(168.5, 220.6)
   outside.add(put(shed.mesh(), shedAt, 0.35))
   addBox(shedAt.x, shedAt.z, 4.8, 3.6, 0.35, 2.8)
 
@@ -399,16 +385,15 @@ export function buildMine() {
   const stones = new Sculpt()
   for (let i = 0; i < 12; i++) stones.add(new THREE.IcosahedronGeometry(1.1 + rnd() * 0.7, 1), ROCK[(rnd() * 3) | 0], { at: [(i / 11 - 0.5) * 8, 0.6 + Math.sin((i / 11) * Math.PI) * 3.4, -1.5 - rnd()], rot: [rnd() * 6, rnd() * 6, 0] })
   exit.add(shade, stones.mesh())
-  const exitAt = at(25, 215)
+  const exitAt = forestAt(25, 215)
   outside.add(put(exit, exitAt, 0))
   addBox(exitAt.x, exitAt.z - 0.8, 8, 2.6, 0, 5)
   reserve(exitAt, 5)
   reserve(front, 8)
   reserve(yard, 12)
-  add(outside, { id: 'passage_out', kind: 'door', label: 'Entrar na passagem antiga', mesh: nothing(), to: DOORS.passage.inside, yaw: Math.PI, only: (s) => ways(s).passage }, at(25, 213.4))
-  add(outside, { id: 'passage_shut', kind: 'inspect', label: 'Olhar o arco', mesh: nothing(), text: 'Um arco de pedra fechado por dentro. No alto, uma estrela de quatro pontas, apagada.', only: (s) => !ways(s).passage }, at(25, 213.4))
+  add(outside, { id: 'passage_out', kind: 'door', label: 'Entrar na passagem antiga', mesh: nothing(), to: DOORS.passage.inside, yaw: Math.PI, only: (s) => ways(s).passage }, forestAt(25, 213.4))
+  add(outside, { id: 'passage_shut', kind: 'inspect', label: 'Olhar o arco', mesh: nothing(), text: 'Um arco de pedra fechado por dentro. No alto, uma estrela de quatro pontas, apagada.', only: (s) => !ways(s).passage }, forestAt(25, 213.4))
 
-  // Ferramentas de Bento.
   const tool = (where: THREE.Group, id: string, label: string, item: Spot['item'], mesh: THREE.Object3D, p: Point, turn: number, lift: number) => {
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), glow(0xffd873, 1.6))
     spark.position.y = 1.1
@@ -417,7 +402,7 @@ export function buildMine() {
   const axe = pickaxe()
   axe.rotation.set(-1.15, 0, 0.3)
   axe.position.y = 0.3
-  tool(outside, 'tool_pick', 'Pegar a picareta', 'pickaxe', axe, at(173.5, 218.5), 0.6, 0)
+  tool(outside, 'tool_pick', 'Pegar a picareta', 'pickaxe', axe, forestAt(173.5, 218.5), 0.6, 0)
   const lantern = new Sculpt(false).add(new THREE.CylinderGeometry(0.16, 0.19, 0.08, 8), IRON, { at: [0, 0.05, 0] }).add(new THREE.CylinderGeometry(0.1, 0.17, 0.12, 8), IRON, { at: [0, 0.47, 0] }).add(new THREE.TorusGeometry(0.12, 0.016, 5, 12, Math.PI), IRON, { at: [0, 0.52, 0] }).mesh()
   const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 8).translate(0, 0.25, 0), lampGlow)
   tool(inside, 'tool_lamp', 'Pegar o lampião', 'miner_lamp', new THREE.Group().add(lantern, wick), at(268.5, 228.4), 0, 0)
@@ -427,7 +412,6 @@ export function buildMine() {
   inside.visible = false
   return {
     outside, inside, spots,
-    /** Põe barreiras e porta no ponto em que a história está; diz se algo se abriu dentro da mina. */
     open(state: GameState): boolean {
       const way = ways(state)
       const opened = (way.deep && !!rubble.parent) || (way.passage && doorLeaves.visible)

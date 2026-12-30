@@ -163,6 +163,59 @@ export function buildMarket() {
   }
   group.add(wood.mesh())
 
+  // Árvores mortas retorcidas fechando o mercado (a entrada fica livre).
+  const dead = new Sculpt()
+  for (const turn of [-2.3, -1.15, -0.45, 0.45, 1.15, 2.3]) {
+    const p = around(turn, 11.4)
+    const lean = rnd() - 0.5
+    const m = stand(p, rnd() * 6)
+    dead.add(tube([v(0, -0.4, 0), v(lean, 2, 0.2), v(-lean * 0.6, 4, -0.2), v(lean * 1.4, 6, 0.1)], [0.55, 0.34, 0.22, 0.07], 6), 0x3a3340, m)
+    for (const k of [-1, 1]) {
+      const y = 2.6 + rnd() * 2
+      dead.add(tube([v(0, y, 0), v(k * 1.3, y + 0.8, lean), v(k * 2, y + 2, lean * 1.6)], [0.17, 0.09, 0.03], 5), 0x3a3340, m)
+      dead.add(new THREE.IcosahedronGeometry(0.5, 0), 0x2d4a4a, m.clone().multiply(place({ at: [k * 2, y + 2, lean * 1.6], scale: [1.3, 0.6, 1.1] })))
+    }
+    addCircle(p.x, p.z, 0.55)
+  }
+  group.add(dead.mesh())
+
+  // Cogumelos ciano ao pé das árvores.
+  const caps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), glow(0x7fffd4, 1.15), 36)
+  const dummy = new THREE.Object3D()
+  for (let i = 0; i < caps.count; i++) {
+    const p = around([-2.3, -1.15, -0.45, 0.45, 1.15, 2.3][i % 6] + (rnd() - 0.5) * 0.22, 10.4 + rnd() * 1.3)
+    const size = 0.45 + rnd() * 0.8
+    dummy.position.set(p.x, height(p.x, p.z) + size * 0.2, p.z)
+    dummy.scale.setScalar(size)
+    dummy.updateMatrix()
+    caps.setMatrixAt(i, dummy.matrix)
+  }
+  group.add(caps)
+
+  // Runas que pulsam no chão.
+  const rune = new THREE.MeshBasicMaterial({ color: 0xa070ff, transparent: true, opacity: 0.6, depthWrite: false })
+  for (const [turn, r, size] of [[0, 2.6, 0.9], [2.2, 4.5, 0.6], [-2.2, 4.5, 0.6]]) {
+    for (const [inner, outer, sides] of [[0.82, 1, 32], [0.45, 0.55, 3]]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(inner * size, outer * size, sides).rotateX(-Math.PI / 2), rune)
+      add(ring, around(turn, r), turn, 0.09)
+    }
+  }
+
+  // Fogos-fátuos subindo devagar.
+  const home = Array.from({ length: 90 }, () => {
+    const p = around(rnd() * 6.28, rnd() * 11)
+    return [p.x, height(p.x, p.z) + 0.4 + rnd() * 3.6, p.z, rnd() * 20]
+  })
+  const spores = new THREE.BufferGeometry().setFromPoints(home.map(([x, y, z]) => v(x, y, z)))
+  const motes = new THREE.Points(spores, new THREE.PointsMaterial({ color: 0xc0ffe0, size: 0.16, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }))
+  motes.frustumCulled = false
+  group.add(motes)
+
+  for (const [color, turn, r] of [[0xff9a4a, -1.45, 5.5], [0xa070ff, 0, 1], [0x7fffd4, 1.45, 8.5]]) {
+    const light = new THREE.PointLight(color, 14, 20, 1.6)
+    add(light, around(turn, r), 0, 3)
+  }
+
   return {
     group, spots,
     /** O papel da mina mora na camada da mina, não na superfície. */
@@ -177,6 +230,10 @@ export function buildMarket() {
     animate(time: number) {
       flames.children.forEach((c, i) => c.scale.set(1, 0.8 + 0.3 * Math.sin(time * (7 + i * 2.3) + i), 1))
       violet.color.setRGB(0.4, 0.13, 1).multiplyScalar(1.35 + 0.2 * Math.sin(time * 1.7))
+      rune.opacity = 0.45 + 0.3 * Math.sin(time * 1.3)
+      const at = spores.attributes.position
+      home.forEach(([x, y, z, seed], i) => at.setXYZ(i, x + Math.sin(time * 0.4 + seed) * 0.6, y + Math.sin(time * 0.7 + seed * 2) * 0.4, z + Math.cos(time * 0.35 + seed) * 0.6))
+      at.needsUpdate = true
     },
   }
 }

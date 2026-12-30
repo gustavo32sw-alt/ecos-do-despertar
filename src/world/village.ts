@@ -1,16 +1,18 @@
 import * as THREE from 'three'
 import { Sculpt, glow, place, tube, v } from '../engine/sculpt.ts'
 import { addBox, addCircle } from './colliders.ts'
-import { PLACES, at, height, random, type Point } from './layout.ts'
+import { GATE, buildGate } from './gate.ts'
+import { buildDetailedBarrel, createContactShadow } from './props-hd.ts'
+import { PLACES, at, forestAt, height, random, type Point } from './layout.ts'
 
 const C = {
   plaster: 0xf3e3c3, plasterWarm: 0xecd0a4, wood: 0x7b4f32, woodDark: 0x553524, plank: 0xa9774a, stone: 0xa7a39b, stoneDark: 0x85827d,
   roof: [0x3d8b69, 0x46997a, 0x35795f], iron: 0x4b5160, gold: 0xe7b94c, glass: 0xffe39a, cloth: 0xf4ead2, red: 0xc9503f, blue: 0x3f78b5,
 }
-/** Barreiras que a história retira, por lugar. */
 export const barriers = new Map<string, () => void>()
-/** Outros cenários também reservam espaço, para árvores e grama não nascerem dentro. */
 export const reserve = (place: Point, r: number) => void footprints.push({ x: place.x, z: place.z, r })
+export const smokeSpots: THREE.Vector3[] = []
+export const forgeSpot = new THREE.Vector3()
 const footprints: { x: number; z: number; r: number }[] = []
 export const occupied = (x: number, z: number, margin: number) => footprints.some((f) => Math.hypot(x - f.x, z - f.z) < f.r + margin)
 
@@ -146,16 +148,17 @@ function house(o: House): Sculpt {
 
 function putHouse(world: THREE.Group, spot: Point, turn: number, options: House): void {
   world.add(set(house(options).mesh(), spot, turn))
+  world.add(set(createContactShadow(options.w + 0.8), local(spot, turn, 0, options.d / 2 + 0.2), turn))
   addBox(spot.x, spot.z, options.w + 0.4, options.d + 0.4, turn, options.h + options.w * 0.45, options.h)
   footprints.push({ ...spot, r: Math.hypot(options.w, options.d) / 2 + 1 })
   const lamp = local(spot, turn, (options.doorX ?? 0) - 1.35, options.d / 2 + 0.45)
   lanternSpots.push(v(lamp.x, height(spot.x, spot.z) + 2.75, lamp.z))
+  if (options.chimney !== false) {
+    const ch = local(spot, turn, options.w * 0.27, -options.d * 0.22)
+    smokeSpots.push(v(ch.x, height(spot.x, spot.z) + 0.55 + options.h + options.w * 0.62 + 1.5, ch.z))
+  }
 }
 
-function barrel(s: Sculpt, x: number, z: number, scale = 1): void {
-  s.add(tube([v(x, 0, z), v(x, 0.45 * scale, z), v(x, 0.95 * scale, z)], [0.3 * scale, 0.4 * scale, 0.31 * scale], 10), C.plank)
-  for (const y of [0.2, 0.72]) s.add(new THREE.TorusGeometry(0.37 * scale, 0.035, 5, 12), C.iron, { at: [x, y * scale, z], rot: [Math.PI / 2, 0, 0] })
-}
 function crate(s: Sculpt, x: number, z: number, size = 0.8, y = 0, turn = 0): void {
   s.box(size, size, size, C.plank, { at: [x, y + size / 2, z], rot: [0, turn, 0] })
   for (const k of [-1, 1]) s.box(size * 1.05, 0.1, size * 1.05, C.wood, { at: [x, y + size / 2 + k * (size / 2 - 0.05), z], rot: [0, turn, 0] })
@@ -197,6 +200,8 @@ function lampPost(world: THREE.Group, spot: Point): void {
 }
 
 export function buildVillage(): THREE.Group {
+  smokeSpots.length = 0
+  lanternSpots.length = 0
   const world = new THREE.Group()
   const { tavern, forge, guild, market, training, stable, eldric_home, garden, gate_north } = PLACES
 
@@ -207,7 +212,6 @@ export function buildVillage(): THREE.Group {
   const homes: [number, number, number, number][] = [[-14, 50, 0.3, 7], [50, 58, -0.6, 7.5], [64, -46, -2.4, 7], [-24, -60, 2.7, 7.4], [26, -58, -2.9, 6.8], [-46, 72, 0.5, 6.6], [84, -10, -1.7, 6.6], [-86, -18, 1.4, 6.8]]
   for (const [e, n, turn, size] of homes) putHouse(world, at(e, n), turn, { w: size, d: size * 0.95, h: 3.1 + rnd() * 0.6, wall: pick([C.plaster, C.plasterWarm, 0xe9dccb]) })
 
-  // Ferraria: oficina aberta, com telhado sobre pilares, forno, bigorna e bancada.
   const smithy = new Sculpt()
   smithy.box(11, 1.4, 8, C.stoneDark, { at: [0, -0.67, 0] }).box(11, 3.4, 0.6, C.stone, { at: [0, 1.8, -3.7] }).box(0.6, 3.4, 7.6, C.stone, { at: [-5.2, 1.8, 0] })
   for (let i = 0; i < 30; i++) smithy.box(0.7, 0.32, 0.1, pick([C.stoneDark, 0xb9b4a9]), { at: [-4.8 + rnd() * 9.6, 0.5 + rnd() * 2.8, -3.38] })
@@ -221,19 +225,16 @@ export function buildVillage(): THREE.Group {
   smithy.box(3, 0.16, 1, C.plank, { at: [3, 1.1, -2.6] })
   for (const x of [1.7, 4.3]) smithy.box(0.16, 1, 0.8, C.wood, { at: [x, 0.6, -2.6] })
   for (let i = 0; i < 4; i++) smithy.box(0.1, 1.2, 0.05, 0xc7d2dc, { at: [2 + i * 0.6, 2.4, -3.35] }).box(0.34, 0.08, 0.1, C.gold, { at: [2 + i * 0.6, 1.8, -3.33] })
-  barrel(smithy, 4.2, 2.6)
   crate(smithy, -4.2, 2.5, 0.9, 0.15, 0.2)
   world.add(set(smithy.mesh(), forge, Math.PI))
+  world.add(set(buildDetailedBarrel(), local(forge, Math.PI, 4.2, 2.6)))
+  world.add(set(createContactShadow(11.6), local(forge, Math.PI, 0, -3.7), Math.PI))
   footprints.push({ ...forge, r: 8 })
   const forgeBox = (x: number, z: number, w: number, d: number, h: number) => {
     const p = local(forge, Math.PI, x, z)
     addBox(p.x, p.z, w, d, Math.PI, h)
   }
-  forgeBox(0, -3.7, 11, 0.7, 4)
-  forgeBox(-5.2, 0, 0.7, 7.6, 4)
-  forgeBox(-3.4, -2.4, 2.7, 2.2, 6)
-  forgeBox(0.6, 0.6, 1.3, 0.7, 1)
-  forgeBox(3, -2.6, 3, 1, 1)
+  forgeBox(0, -3.7, 11, 0.7, 4); forgeBox(-5.2, 0, 0.7, 7.6, 4); forgeBox(-3.4, -2.4, 2.7, 2.2, 6); forgeBox(0.6, 0.6, 1.3, 0.7, 1); forgeBox(3, -2.6, 3, 1, 1)
   for (const [x, z] of [[-5, 3.6], [0, 3.6], [5, 3.6], [5, -3.4], [4.2, 2.6], [-4.2, 2.5]]) {
     const p = local(forge, Math.PI, x, z)
     addCircle(p.x, p.z, 0.42)
@@ -241,9 +242,9 @@ export function buildVillage(): THREE.Group {
   const embers = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.34, 0.5), glow(0xff7a2a, 2.6))
   const emberSpot = local(forge, Math.PI, -3.4, -1.85)
   embers.position.set(emberSpot.x, height(forge.x, forge.z) + 1.87, emberSpot.z)
+  forgeSpot.copy(embers.position)
   world.add(embers)
 
-  // Poço
   const well = new Sculpt()
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 12; i++) {
@@ -259,7 +260,6 @@ export function buildVillage(): THREE.Group {
   addCircle(0, 0, 1.75)
   footprints.push({ x: 0, z: 0, r: 15 })
 
-  // Lotes vazios
   for (let i = 0; i < 3; i++) {
     const spot = { x: market.x - 7 + i * 7, z: market.z - 1 }
     const s = new Sculpt()
@@ -273,7 +273,6 @@ export function buildVillage(): THREE.Group {
     footprints.push({ ...spot, r: 3 })
   }
 
-  // Campo de treino, hortas, estábulo
   const corral = (center: Point, w: number, d: number, open: number): void => {
     const [x0, x1, z0, z1] = [center.x - w / 2, center.x + w / 2, center.z - d / 2, center.z + d / 2]
     fence(world, [{ x: x0, z: center.z + open }, { x: x0, z: z1 }, { x: x1, z: z1 }, { x: x1, z: z0 }, { x: x0, z: z0 }, { x: x0, z: center.z - open }])
@@ -300,7 +299,6 @@ export function buildVillage(): THREE.Group {
   world.add(set(hay.mesh(), at(-61, -50), 0.4))
   addCircle(-60.4, 50, 1.3)
 
-  // Caravana de chegada
   const wagon = new Sculpt()
   wagon.box(2.3, 0.7, 4.2, C.plank, { at: [0, 1.25, 0] }).box(2.5, 0.16, 4.4, C.wood, { at: [0, 1.62, 0] })
   wagon.add(new THREE.CylinderGeometry(1.32, 1.32, 4.1, 14, 1, false, -Math.PI / 2, Math.PI), C.cloth, { at: [0, 1.7, 0], rot: [Math.PI / 2, 0, Math.PI], scale: [1, 1, 1.15] })
@@ -319,38 +317,28 @@ export function buildVillage(): THREE.Group {
     footprints.push({ ...spot, r: 4 })
   }
   const cargo = new Sculpt()
-  crate(cargo, 0, 0, 0.9)
-  crate(cargo, 1, 0.3, 0.7, 0, 0.4)
-  crate(cargo, 0.2, 0.1, 0.6, 0.9, 0.3)
-  barrel(cargo, -0.9, 0.5)
+  crate(cargo, 0, 0, 0.9); crate(cargo, 1, 0.3, 0.7, 0, 0.4); crate(cargo, 0.2, 0.1, 0.6, 0.9, 0.3)
   const cargoMesh = cargo.mesh()
   for (const [e, n] of [[10.5, -84], [-26, -14.5], [21, 28]]) {
     world.add(set(cargoMesh.clone(), at(e, n), e))
+    world.add(set(buildDetailedBarrel(), local(at(e, n), e, -0.9, 0.5)))
     addCircle(e, -n, 1.35)
     footprints.push({ x: e, z: -n, r: 1.6 })
   }
 
-  // Portão da floresta
-  const gate = new Sculpt()
-  for (const x of [-4.2, 4.2]) {
-    gate.box(2, 6.2, 2, C.stone, { at: [x, 2.4, 0] }).box(2.4, 0.4, 2.4, C.stoneDark, { at: [x, 5.6, 0] })
-    for (let i = 0; i < 26; i++) gate.box(0.65, 0.3, 0.1, pick([C.stoneDark, 0xbab5aa]), { at: [x - 0.6 + rnd() * 1.2, 0.3 + rnd() * 5, rnd() < 0.5 ? 1.02 : -1.02] })
-    gate.add(new THREE.ConeGeometry(2, 2.2, 4), C.roof[0], { at: [x, 6.9, 0], rot: [0, Math.PI / 4, 0] }).add(new THREE.SphereGeometry(0.18, 8, 6), C.gold, { at: [x, 8.05, 0] })
-    gate.box(0.9, 2.2, 0.06, C.blue, { at: [x, 3.6, 1.06] }).box(0.5, 0.5, 0.08, C.gold, { at: [x, 3.8, 1.08], rot: [0, 0, 0.785] })
-    for (let i = 0; i < 16; i++) gate.add(new THREE.CylinderGeometry(0.3, 0.32, 3.6 + rnd() * 0.5, 7), pick([C.wood, C.plank, 0x8f6040]), { at: [Math.sign(x) * (5.6 + i * 0.6), 1.3, 0] }).add(new THREE.ConeGeometry(0.31, 0.6, 7), C.wood, { at: [Math.sign(x) * (5.6 + i * 0.6), 3.5, 0] })
-  }
-  gate.box(7, 0.6, 0.8, C.wood, { at: [0, 5, 0] }).box(7, 0.4, 0.6, C.woodDark, { at: [0, 4.3, 0] })
-  gate.box(3, 1, 0.16, C.plank, { at: [0, 4.65, 0.45] })
-  const gateTurn = Math.atan2(9, -24)
-  world.add(set(gate.mesh(), gate_north, gateTurn))
+  // A frente do portão (+z local) olha para a vila.
+  const gateTurn = Math.atan2(9, -24) + Math.PI
+  const floor = height(gate_north.x, gate_north.z)
+  const gate = buildGate((x, z) => { const p = local(gate_north, gateTurn, x, z); return height(p.x, p.z) - floor })
+  world.add(set(gate, gate_north, gateTurn))
   for (const side of [-1, 1]) {
-    const tower = local(gate_north, gateTurn, side * 4.2, 0)
-    addBox(tower.x, tower.z, 2.2, 2.2, gateTurn, 6)
-    const wall = local(gate_north, gateTurn, side * 10.1, 0)
-    addBox(wall.x, wall.z, 9.8, 0.8, gateTurn, 3.6)
-    footprints.push({ ...wall, r: 5.2 })
+    const tower = local(gate_north, gateTurn, side * GATE.half, 0)
+    addBox(tower.x, tower.z, GATE.plinth - 0.1, GATE.plinth - 0.1, gateTurn, GATE.height)
+    const wall = local(gate_north, gateTurn, side * GATE.wallAt, 0)
+    addBox(wall.x, wall.z, GATE.wall, 0.8, gateTurn, 3.8)
+    for (let d = -GATE.wall / 2 + 2; d < GATE.wall / 2; d += 4) footprints.push({ ...local(gate_north, gateTurn, side * GATE.wallAt + d, 0), r: 2.5 })
   }
-  footprints.push({ ...gate_north, r: 5 })
+  footprints.push({ ...gate_north, r: 7 })
 
   for (const [e, n] of [[4.5, -76], [-5, -48], [4.6, -24], [-12, 11.5], [12.5, -11.5], [15, 52], [-12, -13], [24, 80], [-44, 21], [50, 14], [-54, -22]]) lampPost(world, at(e, n))
 
@@ -365,13 +353,13 @@ export function buildVillage(): THREE.Group {
   })
   world.add(cage, flame)
 
-  // Placas e barreiras honestas nas trilhas das próximas etapas
-  const forkSign = set(signpost(3), at(63.5, 160.5), 0.4)
+  // Placas e barreiras na floresta deslocada por NORTH_GAP.
+  const forkPos = forestAt(63.5, 160.5)
+  const forkSign = set(signpost(3), forkPos, 0.4)
   world.add(forkSign)
-  addCircle(63.5, -160.5, 0.35)
+  addCircle(forkSign.position.x, forkSign.position.z, 0.35)
   for (const [id, turn] of [['mine_trail', -1.42], ['ruins_trail', 0.927]] as const) {
-    // O entulho das ruínas fica na garganta da escadaria, onde não dá para contornar.
-    const place = id === 'ruins_trail' ? at(5.5, 219.4) : PLACES[id]
+    const place = id === 'ruins_trail' ? forestAt(5.5, 219.4) : PLACES[id]
     const s = new Sculpt()
     for (let i = 0; i < 8; i++) {
       const size = 0.8 + rnd() * 1.1

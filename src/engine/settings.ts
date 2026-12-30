@@ -5,7 +5,10 @@ export const ACTIONS = {
   forward: ['Avançar', 'KeyW'], back: ['Recuar', 'KeyS'], left: ['Esquerda', 'KeyA'], right: ['Direita', 'KeyD'],
   sprint: ['Correr', 'ShiftLeft'], walk: ['Andar (alternar)', 'KeyC'], dodge: ['Esquivar', 'Space'],
   attack: ['Ataque leve', 'Mouse0'], heavy: ['Ataque pesado', 'KeyQ'], block: ['Defender', 'Mouse2'],
-  essence: ['Skill de Essência', 'KeyF'], interact: ['Interagir', 'KeyE'], menu: ['Menu', 'Tab'],
+  essence: ['Skill de Essência', 'KeyF'],
+  skill: ['Técnica de Classe', 'KeyR'],
+  ult: ['Despertar', 'KeyV'],
+  interact: ['Interagir', 'KeyE'], menu: ['Menu', 'Tab'],
 } as const
 export type Action = keyof typeof ACTIONS
 

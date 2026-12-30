@@ -19,9 +19,7 @@ const along = (a: Point, b: Point, distance: number): Point => {
 }
 const facing = (from: Point, to: Point) => Math.atan2(to.x - from.x, to.z - from.z)
 
-/** Onde se volta depois de cair contra Tharok: diante da porta da arena. */
 export const CHECKPOINT = along(RUINS.hall, RUINS.arena, 9.5)
-
 export type Outcome = { text: string; good: boolean; event?: string }
 
 export function buildRuins() {
@@ -42,12 +40,11 @@ export function buildRuins() {
   for (const room of Object.values(RUINS)) reserve(room, room.r + 1.5)
   for (const [a, b, half] of RUIN_HALLS) for (let d = 7; d < Math.hypot(b.x - a.x, b.z - a.z); d += 3) reserve(along(a, b, d), half + 1.5)
 
-  // Piso de lajes gastas; onde falta uma, aparecem terra e musgo.
   const floor = new Sculpt()
   const size = RUIN_PLAN.tile
   const paving = dungeonCells(RUIN_PLAN.width, RUIN_PLAN.height, RUIN_PLAN.seed)
-  for (let x = RUINS.arena.x - 19; x < 12; x += size)
-    for (let z = RUINS.vault.z - 9; z < -216; z += size) {
+  for (let x = RUINS.arena.x - 19; x < RUINS.vault.x + 78; x += size)
+    for (let z = RUINS.vault.z - 9; z < RUINS.court.z + 12; z += size) {
       const col = Math.floor((x - (RUINS.arena.x - 19)) / size)
       const row = Math.floor((z - (RUINS.vault.z - 9)) / size)
       const open = paving[row * RUIN_PLAN.width + col]
@@ -61,10 +58,8 @@ export function buildRuins() {
   }
   group.add(floor.mesh(false))
 
-  // Muros quebrados acompanham o limite caminhável; a colisão da câmera usa os mesmos blocos.
   const walls = new Sculpt()
   const block = (p: Point, turn: number) => {
-    // Outro cômodo passa por aqui: é uma abertura, não um muro.
     if (edgeDistance(p.x, p.z) < 0.35) return
     const tall = 2.3 + noise(p.x / 5, p.z / 5) * 3 + rnd() * 0.5
     const base = stand(p, turn, -0.8)
@@ -101,11 +96,9 @@ export function buildRuins() {
   for (const a of [15, 50, 125, 160, 195, 230, 265, 300]) column(ring(RUINS.arena, 15.8, a), 2.2 + rnd() * 4)
   for (const a of [0, 45, 135, 180, 225, 315]) column(ring(RUINS.vault, 6.6, a), 4.8, true)
 
-  // Raízes de Tharok descendo pelos muros da arena.
   for (let i = 0; i < 26; i++) {
     const a = i * 14 + rnd() * 8
     const wall = ring(RUINS.arena, 18.9, a)
-    // Nada na frente das passagens.
     if (edgeDistance(wall.x, wall.z) < 0.8) continue
     const [bend, reach, thick] = [(rnd() - 0.5) * 16, 14.6 + rnd() * 1.8, 0.16 + rnd() * 0.16]
     const curve = new THREE.CatmullRomCurve3([[19.2, 2.1], [18.1, 2.75], [17.35, 1.6], [16.9, 0.35], [(16.9 + reach) / 2, 0.06], [reach, -0.12]].map(([r, y], k) => {
@@ -115,7 +108,6 @@ export function buildRuins() {
     walls.add(tube(curve.getPoints(16), Array.from({ length: 17 }, (_, k) => thick * (1.05 - k / 17)), 7), [0x5f4a35, 0x6e5840, 0x6b6a3f][i % 3])
   }
 
-  // Inscrições do átrio.
   const tablet = (p: Point, turn: number) => {
     const m = stand(p, turn)
     walls.add(new THREE.BoxGeometry(1.9, 2.5, 0.45), STONE[0], m.clone().multiply(place({ at: [0, 1.1, 0], rot: [-0.06, 0, 0] }))).add(new THREE.BoxGeometry(1.45, 1.7, 0.08), 0x56516b, m.clone().multiply(place({ at: [0, 1.3, 0.22], rot: [-0.06, 0, 0] })))
@@ -128,7 +120,6 @@ export function buildRuins() {
   spot('ruin_words', 'inspect', 'Ler a inscrição do átrio', first, { text: '“A Raiz segura. A Chama move. A Estrela guia. Depois delas, a pedra que guarda luz. Fora de ordem, a casa esquece você.”' })
   spot('ruin_names', 'inspect', 'Ler os riscos na pedra', second, { text: 'Por cima das letras antigas, dois nomes riscados à faca. São os caçadores de Lyra. Embaixo: “Ele nos chamou pelo nome.”' })
 
-  // Selos: a ordem no chão é embaralhada; a certa está gravada sobre a porta da arena.
   const [dim, bright] = [new THREE.MeshBasicMaterial({ color: 0x4b5670 }), glow(0x7fe9ff, 1.5)]
   const marks = new Map<Seal, THREE.Mesh[]>()
   const mark = (seal: Seal, scale: number) => {
@@ -155,7 +146,6 @@ export function buildRuins() {
   pedestal.add(stoneSet)
   spot('ruin_socket', 'use', 'Encaixar uma Pedraluz', RUINS.hall, { only: (s) => wanted(s, 'solve:socket') && !wanted(s, 'solve:glyphs') })
 
-  // Portas: a pedra dos lados fica; as folhas afundam quando a história abre.
   const gate = (p: Point, turn: number) => {
     const frame = arch(bright)
     const sides = new Sculpt()
@@ -172,10 +162,7 @@ export function buildRuins() {
       frame,
       open() {
         if (!clear) return false
-        clear()
-        clear = undefined
-        door.visible = false
-        return true
+        clear(); clear = undefined; door.visible = false; return true
       },
     }
   }
@@ -183,13 +170,11 @@ export function buildRuins() {
   const vaultGate = gate(along(RUINS.arena, RUINS.vault, 22.2), facing(RUINS.vault, RUINS.arena))
   SEALS.forEach((seal, i) => {
     const symbol = mark(seal, 0.6)
-    symbol.position.set((i - 1) * 1.15, 3.35, 0.72)
-    symbol.position.y = 5.35
+    symbol.position.set((i - 1) * 1.15, 5.35, 0.72)
     arenaGate.frame.add(symbol)
   })
   arenaGate.frame.add(new Sculpt().box(3.9, 1.05, 1, 0x56516b, { at: [0, 5.35, 0.1] }).box(4.3, 0.28, 1.3, STONE[2], { at: [0, 6, 0.1] }).mesh())
 
-  // Câmara do mapa: cinco selos ligados por luz; o quinto é só um aro vazio.
   const table = put(new Sculpt().add(new THREE.CylinderGeometry(2.1, 2.4, 0.4, 12), STONE[1], { at: [0, 0.15, 0] }).add(new THREE.CylinderGeometry(1.15, 1.45, 0.75, 12), STONE[0], { at: [0, 0.7, 0] }).add(new THREE.CylinderGeometry(1.3, 1.2, 0.16, 12), 0x56516b, { at: [0, 1.15, 0] }).mesh(), RUINS.vault)
   addCircle(RUINS.vault.x, RUINS.vault.z, 2)
   const chart = new THREE.Group()
@@ -209,10 +194,8 @@ export function buildRuins() {
     speck.position.set((rnd() - 0.5) * 3.4, (rnd() - 0.3) * 1.8, (rnd() - 0.5) * 2.2)
     chart.add(speck)
   }
-  // O raio do pedestal afasta o jogador: o ponto de leitura fica do lado da porta.
   spot('star_map', 'inspect', 'Ler o mapa', along(RUINS.vault, RUINS.arena, 2.6), { only: (s) => ways(s).vault, text: 'Cinco pontos ligados por fios de luz, e o vale desenhado embaixo. Quatro brilham. O quinto, o daqui, é só um aro escuro. A poeira em volta dele foi mexida há pouco tempo.' })
 
-  // Baú do Guardião: a primeira runa, para as duas rotas.
   const chestAt = ring(RUINS.vault, 5.4, 90)
   const chest = put(new Sculpt().box(1.5, 0.62, 0.95, 0x5f4a35, { at: [0, 0.36, 0] }).box(1.6, 0.12, 1.05, STONE[1], { at: [0, 0.06, 0] }).box(0.14, 0.66, 1.01, 0xc9a24e, { at: [-0.5, 0.36, 0] }).box(0.14, 0.66, 1.01, 0xc9a24e, { at: [0.5, 0.36, 0] }).box(1.34, 0.02, 0.8, 0x1d1720, { at: [0, 0.69, 0] }).mesh(), chestAt, facing(chestAt, RUINS.vault))
   const lid = new Sculpt().box(1.54, 0.34, 0.98, 0x6e5840, { at: [0, 0.17, 0.49] }).box(0.15, 0.38, 1.03, 0xc9a24e, { at: [-0.5, 0.17, 0.49] }).box(0.15, 0.38, 1.03, 0xc9a24e, { at: [0.5, 0.17, 0.49] }).box(0.26, 0.3, 0.08, 0xc9a24e, { at: [0, 0.06, 1] }).mesh()
@@ -224,7 +207,6 @@ export function buildRuins() {
   addBox(chestAt.x, chestAt.z, 1.6, 1.05, facing(chestAt, RUINS.vault), 1)
   spot('vault_chest', 'use', 'Abrir o Baú do Guardião', chestAt, { only: (s) => ways(s).vault && !count(s, 'rune_root') })
 
-  // Amarras da rota de ofício: quatro correntes do chão até o corpo do guardião.
   const chains = new Sculpt()
   const heart = v(RUINS.arena.x, height(RUINS.arena.x, RUINS.arena.z), RUINS.arena.z)
   for (const a of [45, 135, 225, 315]) {
@@ -248,7 +230,6 @@ export function buildRuins() {
 
   return {
     group, spots, chart: table.position.clone().add(v(0, 2.35, 0)),
-    /** Põe portas, selos e correntes no ponto em que a história está; diz se algo se abriu. */
     open(state: GameState): boolean {
       const way = ways(state)
       const { progress } = state.quests.Q09

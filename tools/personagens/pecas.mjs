@@ -123,3 +123,36 @@ export function thicken(piece, depth) {
     })],
   }
 }
+
+/** Subdivide uma peça (Catmull-Clark): cada face vira uma por canto e a forma arredonda. Bordas abertas continuam no lugar. */
+export function smoothed(piece) {
+  const mean = (points) => [0, 1, 2].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length)
+  const P = piece.vertices
+  const centers = piece.faces.map(({ v }) => mean(v.map((i) => P[i])))
+  const edges = new Map()
+  const around = P.map(() => ({ faces: [], edges: [] }))
+  const key = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`)
+  piece.faces.forEach(({ v }, f) => v.forEach((a, i) => {
+    const b = v[(i + 1) % v.length]
+    const k = key(a, b)
+    if (!edges.has(k)) { edges.set(k, { a, b, faces: [] }); around[a].edges.push(k); around[b].edges.push(k) }
+    edges.get(k).faces.push(f)
+    around[a].faces.push(f)
+  }))
+  const middle = (e) => mean([P[e.a], P[e.b]])
+  const moved = P.map((p, i) => {
+    const near = around[i].edges.map((k) => edges.get(k))
+    const open = near.filter((e) => e.faces.length !== 2)
+    if (open.length === 2) return mix(mean(open.map(middle)), p, 0.5)
+    if (open.length || !near.length) return p
+    const [n, face, edge] = [near.length, mean(around[i].faces.map((f) => centers[f])), mean(near.map(middle))]
+    return p.map((x, k) => (face[k] + 2 * edge[k] + (n - 3) * x) / n)
+  })
+  const vertices = [...moved, ...centers]
+  const at = new Map()
+  for (const [k, e] of edges) {
+    at.set(k, vertices.length)
+    vertices.push(e.faces.length === 2 ? mean([P[e.a], P[e.b], ...e.faces.map((f) => centers[f])]) : middle(e))
+  }
+  return { ...piece, vertices, faces: piece.faces.flatMap(({ v, color }, f) => v.map((a, i) => ({ v: [a, at.get(key(a, v[(i + 1) % v.length])), P.length + f, at.get(key(v[(i + v.length - 1) % v.length], a))], color }))) }
+}

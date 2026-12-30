@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { walled } from '../world/colliders.ts'
-import { height, inMine, mineEdge, type Point } from '../world/layout.ts'
+import { bed, inMine, mineEdge, type Point } from '../world/layout.ts'
 
 /** Um frustum por quadro, compartilhado pelos blocos instanciados. */
 export class ViewCuller {
@@ -47,7 +47,7 @@ function floorAt(x: number, z: number): number {
   let low = relief.get(key)
   if (low === undefined) {
     low = Infinity
-    for (const dx of [0, 0.5, 1]) for (const dz of [0, 0.5, 1]) low = Math.min(low, height((cx + dx) * CELL, (cz + dz) * CELL))
+    for (const dx of [0, 0.5, 1]) for (const dz of [0, 0.5, 1]) low = Math.min(low, bed((cx + dx) * CELL, (cz + dz) * CELL))
     relief.set(key, low)
   }
   return low

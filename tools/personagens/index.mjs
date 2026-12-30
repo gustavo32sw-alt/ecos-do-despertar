@@ -78,7 +78,7 @@ async function sketch() {
 }
 
 /** Grupos presos a um osso só; os demais herdam os pesos do corpo. */
-const RIGID = { cabeca: 'Head' }
+const RIGID = { cabeca: 'Head', escudo: 'LeftLowerArm', espada: 'RightHand' }
 const ONLY = { quadril: ['Hips', 'Spine'], tronco: ['Chest', 'Spine', 'Neck', 'Hips'] }
 
 function assemble() {
@@ -90,7 +90,8 @@ function assemble() {
   const walk = (nodes, group) => nodes.forEach((n) => (typeof n === 'string' ? groupOf.set(n, group) : walk(n.children ?? [], n.name ?? known.get(n.uuid))))
   walk(model.outliner, 'roupa')
   // O cabelo fica à parte para o jogo poder trocar o penteado; por isso ele também não recorta a pele.
-  const primitives = { pele: [], roupas: [], cabelo: [] }
+  // Peças `traco_*` (olhos, rugas, costuras) vão para um material que o jogo desenha sem contorno.
+  const primitives = { pele: [], roupas: [], cabelo: [], detalhe: [] }
   for (const e of model.elements) {
     if (e.type !== 'mesh' || e.export === false || e.visibility === false) continue
     const turn = rotation(e.rotation ?? [0, 0, 0])
@@ -102,7 +103,7 @@ function assemble() {
       const v = around4(f.vertices, points)
       return v.slice(2).map((_, i) => [v[0], v[i + 1], v[i + 2]].map((key) => ({ key: `${e.uuid}${key}`, p: points[key], uv: f.uv[key].map((x) => x / 16) })))
     })
-    const texture = model.textures[Object.values(e.faces)[0].texture]?.name.startsWith('pele') ? 'pele' : e.name === 'cabelo' ? 'cabelo' : 'roupas'
+    const texture = model.textures[Object.values(e.faces)[0].texture]?.name.startsWith('pele') ? 'pele' : e.name === 'cabelo' ? 'cabelo' : e.name.startsWith('traco_') ? 'detalhe' : 'roupas'
     primitives[texture].push({ group: groupOf.get(e.uuid) ?? 'roupa', faces })
   }
   const cloth = primitives.roupas.flatMap((x) => x.faces)

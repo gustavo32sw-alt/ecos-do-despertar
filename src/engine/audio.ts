@@ -100,6 +100,10 @@ export const sound = {
   mine: () => (tone(1900, 1250, 0.09, 0.09, 'square'), hiss(3200, 0.12, 0.4)),
   talk: () => tone(420 + Math.random() * 90, 380, 0.05, 0.08, 'triangle'),
   flame: () => (hiss(600, 0.55, 0.45, 0.6), tone(220, 520, 0.4, 0.16)),
+  thunder: () => {
+    hiss(260, 1.3, 0.5, 0.5)
+    tone(78, 34, 1.1, 0.32, 'triangle', 0.04)
+  },
   quest: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.5, 0.13, 'triangle', i * 0.11)),
   menu: () => tone(720, 860, 0.05, 0.07, 'triangle'),
   warn: () => tone(520, 700, 0.12, 0.1, 'square'),

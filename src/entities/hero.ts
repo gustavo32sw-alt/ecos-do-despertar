@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import { dressed } from '../engine/cloth.ts'
 import { CLASSES, EYES, HAIRS, OWN_HAIR, SKINS, type Arm, type BodyId, type Choice, type Class } from '../data/creation.ts'
-import { dyed, instantiate, skin, type CharacterName, type ModelName } from '../engine/assets.ts'
+import { dyed, instantiate, skin, texture, type CharacterName, type ModelName } from '../engine/assets.ts'
 import { Sculpt, toon, tube, v } from '../engine/sculpt.ts'
 import type { WeaponId } from '../data/recipes.ts'
 import { bokken, bow, katana, staff, weaponModel } from './item-models.ts'
@@ -106,10 +107,16 @@ export class Hero {
   /** `who` são as escolhas do jogador; sem elas, o modelo sai como foi feito. */
   constructor(model: CharacterName, prop?: 'sword' | 'hammer' | 'staff' | 'bow', who?: Choice) {
     const ownHair = !who || who.look.style === OWN_HAIR[who.body].style
-    const body = instantiate(model, (name) => {
+    const material = (name: string): THREE.Material | undefined => {
       if (name === 'cabelo' && !ownHair) return undefined
       if (name !== 'pele') return who ? paletteOf(who.body, who.look) : skin(`paleta_${model}.png`)
       return skinOf(model === 'goblin' ? 'goblin' : 'human', who?.look ?? { skin: 0, eyes: 0 })
+    }
+    const body = instantiate(model, (name) => {
+      const plain = material(name)
+      if (!plain || model !== 'goblin') return plain
+      // O goblin pintou a pele no mesmo material da roupa: a trama se separa pela cor.
+      return dressed(plain, name === 'roupas' ? { palette: texture('paleta_goblin.png'), bare: [...GOBLIN_SKIN, GOBLIN_IRIS] } : undefined)
     })
     this.group.add(body)
     body.updateMatrixWorld(true)
