@@ -55,7 +55,7 @@ Conferido em 30/12/2026: `npm test` (30 de 30 passam), `npm run build` (compila;
 
 | Item | Situação |
 |---|---|
-| Os 6 monstros com prancha **aprovada** (Javali de Musgo, Gota de Seiva, Besouro Cogumelo, Lebre de Espinhos, Barrolho, Raposa de Pedra) | nenhum está no jogo |
+| Os 6 monstros com prancha **aprovada** | no jogo desde 30/12, com corpo provisório em código: a prancha não está no repositório. Os 12 drops ainda não têm receita |
 | 5 famílias de arma aprovadas | só a Espada de Pedraluz; faltam Arco da Trilha, Escudo de Casca, Espada Pesada da Ruptura e Cajado da Seiva |
 | Classes | faltam Arqueiro, Conjurador, Curandeiro e Necromante |
 | Essências | faltam Geada, Vento e Sombra |
@@ -266,12 +266,12 @@ No local, parceiro simulado só se a tela disser que é simulação. Combos nunc
 
 | Criatura | Comportamento | Drops | Uso | No jogo |
 |---|---|---|---|---|
-| Javali de Musgo | Investida | Cerdas Musgosas, Presa Fendida | Reforço | não |
-| Gota de Seiva | Área pegajosa | Gel de Seiva, Núcleo Translúcido | Poções, cajado | não |
-| Besouro Cogumelo | Defende de frente | Placa de Quitina, Esporo Luminoso | Armadura, alquimia | não |
-| Lebre de Espinhos | Fuga e contra-ataque | Tufo de Pelo, Vinha Espinhosa | Costura, armadilha | não |
-| Barrolho | Perto de água | Seixo Polido, Coração de Barro | Construção | não |
-| Raposa de Pedra | Esquiva rápida | Pelo Ruivo, Espinho de Cristal | Equipamento | não |
+| Javali de Musgo | Investida | Cerdas Musgosas, Presa Fendida | Reforço | sim (corpo provisório) |
+| Gota de Seiva | Área pegajosa | Gel de Seiva, Núcleo Translúcido | Poções, cajado | sim (corpo provisório) |
+| Besouro Cogumelo | Defende de frente | Placa de Quitina, Esporo Luminoso | Armadura, alquimia | sim (corpo provisório) |
+| Lebre de Espinhos | Fuga e contra-ataque | Tufo de Pelo, Vinha Espinhosa | Costura, armadilha | sim (corpo provisório) |
+| Barrolho | Perto de água | Seixo Polido, Coração de Barro | Construção | sim (corpo provisório) |
+| Raposa de Pedra | Esquiva rápida | Pelo Ruivo, Espinho de Cristal | Equipamento | sim (corpo provisório) |
 | Goblin Batedor | Atiradeira e recuo | Peça de Atiradeira, Lasca de Musgo | Arco, ferraria | sim |
 | Goblin Erveiro | Esporos e apoio | Ervas, Frasco de Esporos | Bálsamo | sim |
 | Cervino de Espinhos | Investida | Galhada Espinhosa, Fibra de Vinha | Armadilha de Raízes | sim |
@@ -455,7 +455,7 @@ Marcado só o que tem evidência.
 
 1. Nome definitivo do jogo; confirmar Aetheryn, Vale de Eldren, Valebruma, minérios, classes, runas, tiers e itens. **Borin ou Boris?**
 2. Origem e licença de cada asset, incluindo o corpo base, antes de publicar.
-3. Em 29/12 Guss pediu para reaproveitar os mobs do projeto Unity antigo. As seis criaturas da prancha aprovada ainda entram no jogo, ou ficam como referência?
+3. ~~As seis criaturas da prancha entram no jogo?~~ Decidido em 30/12: entram, junto com os mobs do Unity. Falta a prancha para refazer os corpos.
 4. Dimensões finais dos setores, hardware alvo, mobile.
 5. Origens jogáveis; Vanguarda aberto a qualquer origem.
 6. Árvores completas, requisitos e respec; controles finais e travamento de alvo.

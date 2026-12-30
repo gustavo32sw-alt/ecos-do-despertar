@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { parts, texture, type ModelName, type TextureName } from '../engine/assets.ts'
 import { toon, uTime } from '../engine/sculpt.ts'
+import { SHADOW_REACH } from '../engine/settings.ts'
 import type { ViewCuller } from '../engine/visibility.ts'
 import { addCircle } from './colliders.ts'
 import { BOUNDS, CLEARINGS, edgeDistance, height, inVillage, noise, pathDistance, PLACES, POND, random } from './layout.ts'
@@ -183,8 +184,15 @@ export function updateNature(nature: ReturnType<typeof buildNature>, from: { x: 
   for (const group of nature.trees)
     for (const chunk of group.children) {
       const sphere = chunk.userData.sphere as THREE.Sphere
-      chunk.visible = far(chunk) < 430 && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
+      const seen = far(chunk) < 430 && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
+      // Às costas da câmera a árvore some da imagem, mas a sombra dela ainda pode cair à frente: fica só a versão leve, só na sombra.
+      const casts = !seen && Math.hypot(sphere.center.x - from.x, sphere.center.z - from.z) < sphere.radius + SHADOW_REACH
+      chunk.visible = seen || casts
       if (!chunk.visible) continue
+      if (casts) {
+        for (const mesh of chunk.children) mesh.visible = mesh.userData.lod === 'far' && mesh.castShadow
+        continue
+      }
       const distance = far(chunk)
       const previous = chunk.userData.activeLod as 'near' | 'far' | undefined
       const lod = previous === 'near' && distance < 66 ? 'near' : previous === 'far' && distance > 58 ? 'far' : distance < 62 ? 'near' : 'far'

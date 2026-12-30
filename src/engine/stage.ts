@@ -4,9 +4,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { HORIZON, SUN } from '../world/ground.ts'
-import { markCrispActors, SceneryPixelsPass } from './scenery-pixels.ts'
+import { SHADOW_REACH } from './settings.ts'
+import { ACTORS, markCrispActors, SceneryPixelsPass } from './scenery-pixels.ts'
 
-const SHADOW_REACH = 38
 
 export function createStage(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
@@ -25,12 +25,18 @@ export function createStage(canvas: HTMLCanvasElement) {
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 160 })
   sun.shadow.bias = -0.0006
   sun.shadow.normalBias = 0.05
+  // As luzes valem para as duas camadas, e a sombra recebe personagens e cenário numa passada só.
+  for (const light of [sky, sun]) light.layers.enable(ACTORS)
+  sun.shadow.camera.layers.enable(ACTORS)
   scene.add(sun, sun.target)
+  // As matrizes são calculadas uma vez por quadro em render(), não a cada passada.
+  scene.matrixWorldAutoUpdate = false
 
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 })
-  target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType)
   const composer = new EffectComposer(renderer, target)
-  composer.addPass(new RenderPass(scene, camera))
+  // Só nas qualidades sem pixel: no modo padrão a passada seguinte já desenha tudo.
+  const plain = new RenderPass(scene, camera)
+  composer.addPass(plain)
   const sceneryPixels = new SceneryPixelsPass(scene, camera)
   composer.addPass(sceneryPixels)
   // Limiar acima de 1: só cristais, chamas e lanternas brilham; reboco claro não estoura.
@@ -46,6 +52,7 @@ export function createStage(canvas: HTMLCanvasElement) {
     const w = innerWidth
     canvas.style.imageRendering = 'auto'
     sceneryPixels.enabled = pixel
+    plain.enabled = !pixel
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
     composer.setPixelRatio(ratio)
@@ -58,6 +65,8 @@ export function createStage(canvas: HTMLCanvasElement) {
 
   return {
     renderer, scene, camera,
+    /** Linhas de imagem do cenário: diz ao culling o que já ficou pequeno demais para ver. */
+    get lines() { return quality === 240 ? 240 : innerHeight * renderer.getPixelRatio() },
     setQuality(value: number) {
       quality = value
       resize()
@@ -79,6 +88,7 @@ export function createStage(canvas: HTMLCanvasElement) {
       sun.target.position.set(Math.round(focus.x / snap) * snap, focus.y, Math.round(focus.z / snap) * snap)
       sun.position.copy(SUN).multiplyScalar(70).add(sun.target.position)
       markCrispActors(scene)
+      scene.updateMatrixWorld()
       composer.render()
     },
   }

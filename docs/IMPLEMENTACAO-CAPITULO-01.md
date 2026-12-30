@@ -23,7 +23,7 @@
 - Dano, vida, preços, experiência e tempos são provisórios.
 - A mina é um setor separado, a leste (perto da coordenada do GDD), ligado ao vale por portas com escurecimento de tela. Tem mapa próprio.
 - A passagem antiga sai num arco perto da trilha das ruínas e vira atalho. A barreira das ruínas abre ao concluir a Q08.
-- Nenhuma criatura nova: a mina reaproveita Goblin Batedor e Rastejante Oco. Criaturas de cristal só com sua aprovação.
+- Nenhuma criatura nova na mina: a mina reaproveita Goblin Batedor e Rastejante Oco. Criaturas de cristal só com sua aprovação.
 - Bento (nome, visual e falas), textos das inscrições, custos das receitas e bônus da Espada de Pedraluz (+20% de dano, Centelha a 25 de Essência) são propostas.
 - A Espada de Pedraluz usa o mesmo modelo da espada de viagem com um veio violeta.
 - Morte leva à praça sem perda. A posição só é salva fora de combate.
@@ -54,6 +54,34 @@
 - Save antigo continua valendo: vira Espadachim com a aparência original do corpo.
 - Provisório: goblin tem um corpo e um penteado só; o traje Samurai só existe no masculino; escudo feito em código.
 - Verificado no navegador (1280x720): os três passos, Voltar e Enter, aviso antes de apagar save, prévia ao vivo, giro com o mouse, recarregar, dano e custos das classes, as skills Pulso Vital e Pele de Pedra.
+
+## Seis criaturas da floresta (30/12/2026)
+
+- Javali de Musgo: investida longa, fica exposto depois. Gota de Seiva: deixa uma poça que tira 55% do passo por 6 s; esquivar escapa. Besouro Cogumelo: na frente, golpe leve causa 20%; o pesado ou o flanco passam. Lebre de Espinhos: foge por uns 3 s e revida. Barrolho: espera enterrado no lago e recupera 5 de vida por segundo na água. Raposa de Pedra: salta do primeiro golpe, a cada 3,4 s.
+- São 14 na floresta. Contam como criatura na patrulha da Q08. Lago novo em (112, 146), a leste da bifurcação; as outras árvores não mudaram de lugar.
+- Corpos em `src/entities/forest-bodies.ts`, provisórios até chegar a prancha aprovada. Números e textos são proposta.
+
+## Desempenho e visual (30/12/2026)
+
+- Modo padrão (240 linhas): cenário e personagens são desenhados uma vez cada; antes, a cena inteira ia também em resolução cheia só para recortar os personagens. O contorno dos personagens, que se perdia nesse recorte, voltou.
+- Frustum culling: árvores, plantas, grama, moradores e criaturas fora da câmera não são desenhados. Árvore às costas perto do jogador fica só na sombra, em versão leve, para a sombra não piscar ao girar.
+- Occlusion culling: rocha (mina), relevo e casas fechadas escondem moradores, criaturas e peças pequenas. Árvores e a mata inteira não entram nessa conta.
+- LOD: árvore leve ao longe (já existia); grama rareia de 26 a 62 m; contorno de personagem sai a 30 m; criatura a mais de 35 m anima a cada três quadros; peça menor que 2 linhas de imagem não é desenhada.
+- `simplex-noise`: textura única para as nuvens altas e a água. `rot-js`: já usado no entulho da mina e no piso das ruínas; não há raid nem masmorra gerada.
+- Corrigido: o primeiro quadro podia ter tempo negativo e deixar o começo do jogo em câmera lenta.
+
+| Lugar | Chamadas antes → depois | Milhões de triângulos antes → depois |
+|---|---|---|
+| Praça | 1137 → 399 | 3,22 → 1,72 |
+| Sul da vila | 1273 → 451 | 3,71 → 2,10 |
+| Primeira clareira | 924 → 351 | 4,35 → 2,53 |
+| Mata | 428 → 266 | 3,00 → 1,91 |
+| Lago | 598 → 303 | 4,22 → 2,43 |
+| Ruínas | 350 → 228 | 1,95 → 1,31 |
+| Mercado | 255 → 170 | 1,55 → 1,00 |
+| Mina | 191 → 113 | 0,24 → 0,13 |
+
+Contagem por quadro, no navegador sem placa de vídeo. **Falta medir** quadros por segundo em placa real. `npm test`: 39 testes. As seis criaturas foram vencidas no navegador por um jogador simulado, com teleporte entre elas e vida reposta.
 
 ## Verificado em 29/12/2026: Etapa F
 

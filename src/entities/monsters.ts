@@ -98,6 +98,8 @@ export class Monster implements Target {
   private rooted = 0
   private hitPlayer = false
   private evadeWait = 0
+  private pending = 0
+  private skipped = 0
   private side = 1
   /** A lebre já apanhou: para de fugir e revida. */
   private provoked = false
@@ -317,7 +319,11 @@ export class Monster implements Target {
     if (!this.body.group.visible) return
     this.body.group.position.copy(this.position)
     this.body.group.rotation.y = this.yaw
-    this.body.animate({ mode: this.mode, clock: this.clock, speed: this.speed, dt })
+    // LOD de animação: longe, o esqueleto anda a cada três quadros, com o tempo acumulado.
+    this.pending += dt
+    if (distance > 35 && ++this.skipped < 3) return
+    this.body.animate({ mode: this.mode, clock: this.clock, speed: this.speed, dt: this.pending })
+    this.pending = this.skipped = 0
   }
 
   private begin(player: Player, angle: number): void {

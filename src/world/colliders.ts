@@ -1,17 +1,23 @@
-import { edgeDistance, type Point } from './layout.ts'
+import { edgeDistance, height, type Point } from './layout.ts'
 
 type Circle = Point & { r: number }
-type Box = Point & { hw: number; hd: number; angle: number; height: number }
+type Box = Point & { hw: number; hd: number; angle: number; height: number; wall: number; top: number }
 
 const circles: Circle[] = []
 const boxes: Box[] = []
+const walls: Box[] = []
 
 export const addCircle = (x: number, z: number, r: number) => circles.push({ x, z, r })
-/** Devolve como retirar a caixa, para as barreiras que a história abre. */
-export function addBox(x: number, z: number, w: number, d: number, angle = 0, height = 4): () => void {
-  const box = { x, z, hw: w / 2, hd: d / 2, angle, height }
+/** `wall`: até que altura a caixa é parede cheia, que esconde o que está atrás; 0 = dá para ver através.
+ * Devolve como retirar a caixa, para as barreiras que a história abre. */
+export function addBox(x: number, z: number, w: number, d: number, angle = 0, tall = 4, wall = 0): () => void {
+  const box = { x, z, hw: w / 2, hd: d / 2, angle, height: tall, wall, top: wall && height(x, z) + wall }
+  if (wall) walls.push(box)
   boxes.push(box)
-  return () => void boxes.splice(boxes.indexOf(box), 1)
+  return () => {
+    boxes.splice(boxes.indexOf(box), 1)
+    if (wall) walls.splice(walls.indexOf(box), 1)
+  }
 }
 
 const toLocal = (box: Box, x: number, z: number): [number, number] => {
@@ -66,3 +72,11 @@ export function blocked(x: number, y: number, z: number, ground: number, margin 
     return Math.abs(lx) < box.hw + margin && Math.abs(lz) < box.hd + margin
   })
 }
+
+/** Este ponto está dentro de uma parede cheia? Encolhe a caixa: na dúvida, não esconde. */
+export const walled = (x: number, y: number, z: number): boolean =>
+  walls.some((box) => {
+    if (y > box.top || Math.abs(x - box.x) > 12 || Math.abs(z - box.z) > 12) return false
+    const [lx, lz] = toLocal(box, x, z)
+    return Math.abs(lx) < box.hw - 0.4 && Math.abs(lz) < box.hd - 0.4
+  })

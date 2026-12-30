@@ -1,3 +1,6 @@
+/** Meio lado, em metros, do quadrado em volta do jogador que recebe sombra. */
+export const SHADOW_REACH = 38
+
 export const ACTIONS = {
   forward: ['Avançar', 'KeyW'], back: ['Recuar', 'KeyS'], left: ['Esquerda', 'KeyA'], right: ['Direita', 'KeyD'],
   sprint: ['Correr', 'ShiftLeft'], walk: ['Andar (alternar)', 'KeyC'], dodge: ['Esquivar', 'Space'],

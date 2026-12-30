@@ -12,7 +12,7 @@ import { createInput } from './engine/input.ts'
 import { uTime } from './engine/sculpt.ts'
 import { keyName, settings, storeSettings } from './engine/settings.ts'
 import { createStage } from './engine/stage.ts'
-import { ViewCuller, mineOccludes } from './engine/visibility.ts'
+import { PieceCuller, ViewCuller, actorDetail, actorHidden, mineOccludes } from './engine/visibility.ts'
 import { Hero } from './entities/hero.ts'
 import { Bestiary } from './entities/monsters.ts'
 import { Player } from './entities/player.ts'
@@ -25,7 +25,7 @@ import { createUi } from './ui/ui.ts'
 import { buildCamp } from './world/camp.ts'
 import { addCircle } from './world/colliders.ts'
 import { buildGrass, buildSky, buildTerrain, cullByDistance, paintGround, uPlayer } from './world/ground.ts'
-import { PLACES, POND, areaAt, at, height, inGlade, inMine, mineEdge, ruinEdge, type PlaceId, type Point } from './world/layout.ts'
+import { PLACES, POND, areaAt, at, clamp, height, inGlade, inMine, mineEdge, ruinEdge, type PlaceId, type Point } from './world/layout.ts'
 import { VAREK, buildMarket } from './world/market.ts'
 import { buildMine, paintMine } from './world/mine.ts'
 import { buildNature, updateNature } from './world/nature.ts'
@@ -103,6 +103,7 @@ function run(): void {
   const props = buildProps()
   surface.add(props.group)
   const spots = [...props.spots, ...mine.spots, ...ruins.spots, ...camp.spots, ...market.spots]
+  const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, props.group, water.group, pond.group])
   const effects = new Effects()
   scene.add(effects.group)
 
@@ -447,7 +448,8 @@ function run(): void {
   }
 
   function step(real: number): void {
-    const dt = Math.min(real, 0.05)
+    // O primeiro quadro pode ter hora anterior ao fim do carregamento: tempo negativo viraria câmera lenta.
+    const dt = clamp(real, 0, 0.05)
     clock += dt
     uTime.value = clock
     freeze = Math.max(0, freeze - dt)
@@ -510,7 +512,9 @@ function run(): void {
       // No menu a câmera encara o personagem; quem estiver no meio sai da frente.
       p.hero.group.visible = distance < 80 && inMine(p.position.x) === deep && (mode !== 'menu' || p.position.distanceTo(stage.camera.position) > 2.6)
         && view.sees(p.position.x, p.position.y + 1.2, p.position.z, 2.4) && !mineOccludes(stage.camera.position, p.position)
+      if (p.hero.group.visible && actorHidden(p.hero.group, stage.camera.position, p.position)) p.hero.group.visible = false
       if (!p.hero.group.visible) continue
+      actorDetail(p.hero.group, distance)
       const wanted = distance < 6 && mode !== 'title' ? Math.atan2(dx, dz) : p.yaw
       const turn = wanted - p.hero.group.rotation.y
       p.hero.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-6 * dt))
@@ -520,6 +524,8 @@ function run(): void {
       if (!monster.body.group.visible) continue
       const { x, y, z } = monster.position
       monster.body.group.visible = view.sees(x, y + 1.2, z, 2.5) && !mineOccludes(stage.camera.position, monster.position)
+        && !actorHidden(monster.body.group, stage.camera.position, monster.position)
+      actorDetail(monster.body.group, stage.camera.position.distanceTo(monster.position))
     }
     for (const s of spots) {
       if (s.gone && mode === 'play') s.gone = Math.max(0, s.gone - dt)
@@ -533,6 +539,7 @@ function run(): void {
       market.animate(clock)
       updateNature(nature, stage.camera.position, view)
       cullByDistance(grass, stage.camera.position, 62, view)
+      pieces.update(stage.camera, stage.lines)
     }
     if (mode === 'play' || mode === 'talk') {
       const goals = targets()

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { noiseTexture } from '../engine/noise-texture.ts'
 import { toon, uTime } from '../engine/sculpt.ts'
 import type { ViewCuller } from '../engine/visibility.ts'
 import { RUIN_PLAN, dungeonCells } from './dungeon.ts'
@@ -266,7 +267,12 @@ export function cullByDistance(group: THREE.Object3D, from: Point, limit: number
   for (const child of group.children) {
     const center = child.userData.center as Point
     const sphere = (child as THREE.InstancedMesh).boundingSphere!
-    child.visible = Math.hypot(center.x - from.x, center.z - from.z) < limit && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
+    const away = Math.hypot(center.x - from.x, center.z - from.z)
+    // LOD: os tufos estão em ordem sorteada, então cortar o fim da lista rareia a grama por igual.
+    const mesh = child as THREE.InstancedMesh
+    const total = (mesh.userData.total ??= mesh.count) as number
+    mesh.count = Math.ceil(total * (1 - 0.6 * smoothstep(26, limit, away)))
+    child.visible = away < limit && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
   }
 }
 
@@ -279,13 +285,10 @@ export function buildSky(): THREE.Group {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { uTime, uSun: { value: SUN.clone().normalize() } },
+      uniforms: { uTime, uNoise: { value: noiseTexture() }, uSun: { value: SUN.clone().normalize() } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `
-        varying vec3 vDir; uniform vec3 uSun; uniform float uTime;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        varying vec3 vDir; uniform vec3 uSun; uniform float uTime; uniform sampler2D uNoise;
         void main(){
           vec3 d = normalize(vDir);
           float h = max(d.y, 0.);
@@ -293,9 +296,15 @@ export function buildSky(): THREE.Group {
           col = mix(col, vec3(.06,.25,.68), smoothstep(.28, .95, h));
           float s = max(dot(d, uSun), 0.);
           col += vec3(1.,.8,.5) * (pow(s, 14.) * .18 + pow(s, 420.) * 1.6);
-          vec2 uv = d.xz / (h + .22) * 1.7 + uTime * .004;
-          float wisps = noise(uv * vec2(1.2, 4.)) * .6 + noise(uv * vec2(3., 9.)) * .4;
-          col = mix(col, vec3(1.), smoothstep(.62, .82, wisps) * .3 * smoothstep(.08, .3, h));
+          // Nuvens altas pintadas: forma do ruído simplex, com corpo, borda iluminada e barriga azulada em tons chapados.
+          vec2 uv = d.xz / (h + .3) * .16 + uTime * vec2(.0011, .0004);
+          float body = texture2D(uNoise, uv * vec2(1., 1.7)).r * .72 + texture2D(uNoise, uv * vec2(2.3, 3.6) + .37).g * .28;
+          float toward = texture2D(uNoise, (uv + uSun.xz * .035) * vec2(1., 1.7)).r * .72 + texture2D(uNoise, (uv + uSun.xz * .035) * vec2(2.3, 3.6) + .37).g * .28;
+          float shape = smoothstep(.585, .605, body) * smoothstep(.1, .24, h);
+          float veil = smoothstep(.52, .54, body) * smoothstep(.1, .3, h);
+          vec3 paint = mix(vec3(.74,.86,.96), vec3(1.,.995,.97), smoothstep(-.012, .004, body - toward));
+          col = mix(col, vec3(1.), veil * .16);
+          col = mix(col, paint, shape * .82);
           gl_FragColor = vec4(col, 1.);
         }`,
     }),

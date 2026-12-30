@@ -146,7 +146,7 @@ function house(o: House): Sculpt {
 
 function putHouse(world: THREE.Group, spot: Point, turn: number, options: House): void {
   world.add(set(house(options).mesh(), spot, turn))
-  addBox(spot.x, spot.z, options.w + 0.4, options.d + 0.4, turn, options.h + options.w * 0.45)
+  addBox(spot.x, spot.z, options.w + 0.4, options.d + 0.4, turn, options.h + options.w * 0.45, options.h)
   footprints.push({ ...spot, r: Math.hypot(options.w, options.d) / 2 + 1 })
   const lamp = local(spot, turn, (options.doorX ?? 0) - 1.35, options.d / 2 + 0.45)
   lanternSpots.push(v(lamp.x, height(spot.x, spot.z) + 2.75, lamp.z))

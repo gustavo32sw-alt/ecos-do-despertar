@@ -1,6 +1,7 @@
 import { lootModel } from '../entities/item-models.ts'
 import type { ItemId } from '../data/items.ts'
 import * as THREE from 'three'
+import { ACTORS } from '../engine/scenery-pixels.ts'
 import { glow, tube } from '../engine/sculpt.ts'
 import { height, type Point } from '../world/layout.ts'
 
@@ -50,6 +51,8 @@ export class Effects {
   }
 
   private add(object: THREE.Object3D, life: number, tick: Timed['tick']): void {
+    // Rastro ou aviso transparente precisa passar também por cima dos personagens.
+    object.traverse((node) => node instanceof THREE.Mesh && (node.material as THREE.Material).transparent && node.layers.enable(ACTORS))
     this.group.add(object)
     this.timed.push({ object, life, age: 0, tick })
     tick(0, 0)
