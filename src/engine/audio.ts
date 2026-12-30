@@ -5,6 +5,8 @@ let context: AudioContext | undefined
 let effects: GainNode
 let ambience: GainNode
 let noise: AudioBuffer
+let windFilter: BiquadFilterNode | undefined
+let cave = false
 
 export function startAudio(): void {
   if (context) return void context.resume()
@@ -19,9 +21,9 @@ export function startAudio(): void {
   const wind = context.createBufferSource()
   wind.buffer = noise
   wind.loop = true
-  const filter = context.createBiquadFilter()
+  const filter = (windFilter = context.createBiquadFilter())
   filter.type = 'lowpass'
-  filter.frequency.value = 320
+  filter.frequency.value = cave ? 130 : 320
   const level = context.createGain()
   level.gain.value = 0.07
   const swell = context.createOscillator()
@@ -33,7 +35,8 @@ export function startAudio(): void {
   wind.start()
   swell.start()
   const bird = () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'visible' && cave) tone(1500 + Math.random() * 500, 900, 0.12, 0.03, 'sine', 0, ambience)
+    else if (document.visibilityState === 'visible') {
       const base = 2100 + Math.random() * 1500
       for (let i = 0; i < 2 + Math.random() * 3; i++) tone(base + Math.random() * 500, base * 0.82, 0.09, 0.025, 'sine', i * 0.13, ambience)
     }
@@ -41,6 +44,11 @@ export function startAudio(): void {
   }
   bird()
   applyVolume()
+}
+/** Na mina o vento fica grave e os pássaros dão lugar a goteiras. */
+export function setCave(value: boolean): void {
+  cave = value
+  if (windFilter) windFilter.frequency.value = cave ? 130 : 320
 }
 export function applyVolume(): void {
   if (!context) return
@@ -89,6 +97,7 @@ export const sound = {
   dodge: () => hiss(700, 0.26, 0.3),
   step: () => hiss(420, 0.07, 0.1),
   pick: () => (tone(660, 880, 0.09, 0.16), tone(990, 1320, 0.12, 0.13, 'sine', 0.07)),
+  mine: () => (tone(1900, 1250, 0.09, 0.09, 'square'), hiss(3200, 0.12, 0.4)),
   talk: () => tone(420 + Math.random() * 90, 380, 0.05, 0.08, 'triangle'),
   flame: () => (hiss(600, 0.55, 0.45, 0.6), tone(220, 520, 0.4, 0.16)),
   quest: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.5, 0.13, 'triangle', i * 0.11)),

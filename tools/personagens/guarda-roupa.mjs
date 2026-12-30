@@ -199,7 +199,7 @@ function hairMale(t, color, light, dark, { back = 0, spikes = 1 } = {}) {
     pieces.push(lock('longa', [s.at(az, 30, 0.036), nape, add(nape, [Math.sin(az * deg) * 0.03, -back * 0.5 * reach, -0.05]), add(nape, [Math.sin(az * deg) * 0.02, -back * reach, -0.035])], w * t.head, 0.022 * t.head, s.out(az, 0), tone))
   }
   // Topo volumoso, varrido para trás e para os lados.
-  for (const [az, el, w, lift, tone] of [[-35, 62, 0.044, 0.04, color], [30, 64, 0.044, 0.045, light], [0, 78, 0.05, 0.055, color], [-85, 60, 0.046, 0.04, color], [85, 60, 0.046, 0.04, color], [-130, 58, 0.05, 0.045, light], [130, 58, 0.05, 0.045, color], [180, 64, 0.052, 0.055, color], [175, 34, 0.05, 0.045, light], [-145, 34, 0.046, 0.04, color], [145, 32, 0.046, 0.04, color], [-108, 34, 0.042, 0.032, color], [108, 34, 0.042, 0.032, dark]]) {
+  if (spikes > 0.05) for (const [az, el, w, lift, tone] of [[-35, 62, 0.044, 0.04, color], [30, 64, 0.044, 0.045, light], [0, 78, 0.05, 0.055, color], [-85, 60, 0.046, 0.04, color], [85, 60, 0.046, 0.04, color], [-130, 58, 0.05, 0.045, light], [130, 58, 0.05, 0.045, color], [180, 64, 0.052, 0.055, color], [175, 34, 0.05, 0.045, light], [-145, 34, 0.046, 0.04, color], [145, 32, 0.046, 0.04, color], [-108, 34, 0.042, 0.032, color], [108, 34, 0.042, 0.032, dark]]) {
     const root = s.at(az, el, 0.002)
     const out = s.out(az, el)
     const back = [Math.sin(az * deg) * 0.9, 0.05 + el / 300, Math.cos(az * deg) * 0.35 - 0.75]
@@ -231,32 +231,66 @@ function hairPonytail(t, color, light, dark, tie, { long = 0.5, side = 0 } = {})
   return join('cabelo', 'cabeca', pieces)
 }
 
-/** Orelhas, nariz e presas do goblin; a cor acompanha a pele esverdeada da textura. */
+/** Cabeça goblin autoral; preserva o osso Head do rig humano sem reutilizar o rosto humano. */
 function goblinFace(t, skin, inner, tooth, gold) {
-  const s = scalp(t)
-  const ear = (() => {
-    const root = add(s.at(88, -20, -0.035), [0, 0, 0])
-    const tip = add(root, [0.25, 0.085, -0.09])
-    const rings = Array.from({ length: 6 }, (_, i) => {
-      const k = i / 6
-      const at = add(mix(root, tip, k), [0, 0.03 * Math.sin(k * Math.PI), 0])
-      const w = 0.066 * (0.72 + 1.3 * k) * (1 - k ** 1.6)
-      return [add(at, [0, 0, 0.016 * (1 - k)]), add(at, [0.01, w, 0.004]), add(at, [0, 0, -0.022 * (1 - k)]), add(at, [-0.004, -w, 0.008])]
-    })
-    return loft('orelha', '', [...rings, [tip]], skin)
-  })()
-  const inside = (() => {
-    const root = add(s.at(88, -20, -0.006), [0, 0, 0.018])
-    const tip = add(root, [0.17, 0.062, -0.052])
-    return lock('dentro', [root, add(mix(root, tip, 0.5), [0, 0.022, 0.006]), tip], 0.032, 0.006, [0, 0, 1], inner)
-  })()
-  const fix = (piece) => ({ ...piece, faces: piece.faces.map((f) => ({ ...f, v: [...f.v].reverse() })) })
-  const one = join('', '', [fix(ear), inside, box('argola', '', add(s.at(88, -36, 0), [0.004, -0.02, -0.004]), [0.012, 0.04, 0.03], gold)])
-  const bridge = s.at(0, -31, -0.012)
-  const nose = lock('nariz', [add(bridge, [0, 0.05, -0.008]), add(bridge, [0, 0.012, 0.034]), add(bridge, [0, -0.034, 0.075])], 0.034, 0.034, [0, 1, 0.4], skin)
-  const mouth = s.at(13, -52, 0)
-  const fang = lock('presa', [add(mouth, [0, -0.008, -0.006]), add(mouth, [0.002, 0.01, 0.006]), add(mouth, [0.004, 0.03, 0.005])], 0.008, 0.008, [0, 0, 1], tooth)
-  return join('rosto_goblin', 'cabeca', [one, mirror(one), nose, fang, mirror(fang)])
+  const [cx, cy, cz] = t.b.Head
+  const rings = [[-0.045, 0.045, 0.055], [-0.025, 0.09, 0.085], [0.015, 0.125, 0.105], [0.065, 0.145, 0.12], [0.12, 0.151, 0.125], [0.17, 0.15, 0.12], [0.215, 0.135, 0.11], [0.255, 0.105, 0.086], [0.28, 0.065, 0.052], [0.295, 0.012, 0.01]].map(([dy, rx, rz]) =>
+    Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8; return [cx + Math.sin(a) * rx, cy + dy, cz + Math.cos(a) * rz] }))
+  const head = loft('cabeca_propria', '', rings, (r, s) => s > 5 && s < 11 ? '#779c46' : r < 3 ? '#8cb254' : skin, { start: true, end: true })
+  const earRoot = [cx + 0.13, cy + 0.15, cz - 0.005]
+  const earTip = [cx + 0.36, cy + 0.23, cz - 0.04]
+  const ear = loft('orelha_larga', '', [
+    [[earRoot[0], earRoot[1] - 0.052, earRoot[2]], [earRoot[0], earRoot[1] + 0.052, earRoot[2]], [earRoot[0], earRoot[1] + 0.052, earRoot[2] - 0.025], [earRoot[0], earRoot[1] - 0.052, earRoot[2] - 0.025]],
+    [[cx + 0.25, cy + 0.13, cz + 0.018], [cx + 0.25, cy + 0.25, cz + 0.018], [cx + 0.25, cy + 0.25, cz - 0.032], [cx + 0.25, cy + 0.13, cz - 0.032]],
+    [earTip],
+  ], skin, { start: true })
+  const inside = lock('interior_orelha', [[cx + 0.155, cy + 0.153, cz + 0.026], [cx + 0.255, cy + 0.205, cz + 0.026], [cx + 0.325, cy + 0.222, cz - 0.016]], 0.037, 0.006, [0, 0, 1], inner)
+  const earring = box('brinco', '', [cx + 0.155, cy + 0.09, cz + 0.018], [0.015, 0.036, 0.015], gold)
+  const oneEar = join('orelha', '', [ear, inside, earring])
+  const oval = (name, x, y, z, rx, ry, depth, color) => {
+    const rings = [[-1, 0.12], [-0.72, 0.7], [0, 1], [0.72, 0.7], [1, 0.12]].map(([k, w]) =>
+      Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return [x + Math.sin(a) * rx * w, y + k * ry, z + Math.cos(a) * depth * w] }))
+    return loft(name, '', rings, color, { start: true, end: true })
+  }
+  const eye = (side) => join('olho', '', [
+    oval('olho_claro', cx + side * 0.065, cy + 0.147, cz + 0.105, 0.043, 0.026, 0.009, '#c9d8a5'),
+    oval('iris', cx + side * 0.065, cy + 0.146, cz + 0.115, 0.020, 0.022, 0.007, '#477c43'),
+    oval('pupila', cx + side * 0.065, cy + 0.146, cz + 0.121, 0.009, 0.015, 0.004, '#202a1a'),
+    oval('brilho', cx + side * 0.060, cy + 0.154, cz + 0.125, 0.004, 0.005, 0.002, '#f0efda'),
+    lock('sobrancelha', [[cx + side * 0.025, cy + 0.187, cz + 0.116], [cx + side * 0.065, cy + 0.195, cz + 0.107], [cx + side * 0.11, cy + 0.185, cz + 0.085]], 0.012, 0.008, [0, 0, 1], '#302b25'),
+  ])
+  const fang = lock('presa', [[cx + 0.075, cy + 0.025, cz + 0.105], [cx + 0.075, cy + 0.046, cz + 0.117], [cx + 0.074, cy + 0.070, cz + 0.112]], 0.011, 0.009, [0, 0, 1], tooth)
+  return join('rosto_goblin', 'cabeca', [head, oneEar, mirror(oneEar), eye(-1), eye(1),
+    oval('nariz', cx, cy + 0.086, cz + 0.128, 0.028, 0.021, 0.026, '#88ac50'),
+    lock('sorriso', [[cx - 0.049, cy + 0.044, cz + 0.102], [cx, cy + 0.034, cz + 0.115], [cx + 0.049, cy + 0.044, cz + 0.102]], 0.004, 0.003, [0, 0, 1], '#405830'), fang, mirror(fang)])
+}
+
+function goblinVest(t) {
+  const rings = around(t.body, TORSO, t.spine(t.b.Hips[1] + 0.025, t.b.Neck[1] - 0.025, 10), { sides: 24, ease: () => 0.038 })
+  const vest = loft('colete_aberto', '', rings, (r, s) => r === 0 || s === 4 || s === 20 ? '#b08a4a' : '#384937')
+  vest.faces = vest.faces.filter((_, i) => { const s = i % 24; return s > 2 && s < 22 })
+  return join('colete', 'tronco', [thicken(vest, 0.006)])
+}
+
+/** Pele construída em malhas novas; o corpo humano serve só para medir ossos e pesos. */
+function goblinBody(t) {
+  const green = '#96b95b'
+  const shadow = '#7fa34d'
+  const { b, body } = t
+  const torso = loft('tronco', '', around(body, TORSO, t.spine(b.Hips[1] - 0.065, b.Neck[1] + 0.045, 10), { sides: 16, ease: () => -0.004 }), green, { start: true, end: true })
+  const oneArm = loft('braco', '', arm(t, 0, 1, 12, () => -0.003, 12), green, { start: true, end: true })
+  const palmRings = [[0.012, 0.024, 0.019], [-0.016, 0.031, 0.022], [-0.051, 0.03, 0.02], [-0.068, 0.018, 0.014]].map(([dy, rx, rz]) =>
+    Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return [b.LeftHand[0] + 0.006 + Math.sin(a) * rx, b.LeftHand[1] + dy, b.LeftHand[2] + 0.018 + Math.cos(a) * rz] }))
+  const palm = loft('palma_arredondada', '', palmRings, green, { start: true, end: true })
+  const fingers = [-0.022, -0.007, 0.009, 0.024].map((dx, i) => lock('dedo', [add(b.LeftHand, [dx, -0.055, 0.03]), add(b.LeftHand, [dx * 1.12, -0.089 - (i === 1 || i === 2 ? 0.012 : 0), 0.04]), add(b.LeftHand, [dx * 1.15, -0.095 - (i === 1 || i === 2 ? 0.009 : 0), 0.055])], 0.012, 0.011, [0, 0, 1], green, 'roupa'))
+  const thumb = lock('polegar', [add(b.LeftHand, [-0.027, -0.026, 0.025]), add(b.LeftHand, [-0.047, -0.058, 0.048]), add(b.LeftHand, [-0.045, -0.078, 0.069])], 0.012, 0.009, [0, 0, 1], green, 'roupa')
+  const hand = join('mao', '', [palm, ...fingers, thumb])
+  const limb = join('braco_e_mao', '', [oneArm, hand])
+  const oneLeg = loft('perna', '', leg(t, 0.035, b.LeftUpperLeg[1] + 0.02, 11, () => -0.003, 12), green, { start: true, end: true })
+  const footRings = [[-0.115, 0.024, 0.027], [-0.08, 0.038, 0.043], [-0.025, 0.047, 0.05], [0.035, 0.054, 0.043], [0.095, 0.063, 0.032], [0.145, 0.068, 0.025], [0.18, 0.055, 0.018], [0.2, 0.018, 0.01]].map(([dz, rx, ry]) =>
+    Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return [b.LeftFoot[0] + (dz > 0 ? dz * 0.15 : 0) + Math.sin(a) * rx, Math.max(0.002, 0.032 + Math.cos(a) * ry), b.LeftFoot[2] + dz] }))
+  const foot = loft('pe_largo', '', footRings, green, { start: true, end: true })
+  return join('pele_goblin', 'roupa', [torso, limb, mirror(limb), oneLeg, mirror(oneLeg), foot, mirror(foot)])
 }
 
 const C = { cream: '#f3e8d2', creamDark: '#dcc9a8', teal: '#2f7680', tealDark: '#245a66', gold: '#dcae4c', red: '#bf4a3c', redDark: '#98372f', leather: '#7d4c2e', leatherDark: '#573420', leatherLight: '#a9713f', metal: '#c3ccd6', cloth: '#4b4553', clothDark: '#3b3643' }
@@ -266,8 +300,8 @@ function apron(t, color, dark, { skirt, reach = 0.8, bib = 0.6 }) {
   const { b, body } = t
   const sides = 24
   const flare = skirt.flare * reach ** 0.8
-  const low = skirtRings(t, { length: skirt.length * reach, flare, sides, extra: 0.016 })
-  const chest = around(body, TORSO, t.spine(b.Hips[1] + 0.06, mix(b.Spine, b.Neck, bib)[1], 5), { sides, ease: () => 0.042 })
+  const low = skirtRings(t, { length: skirt.length * reach, flare, sides, extra: 0.034 })
+  const chest = around(body, TORSO, t.spine(b.Hips[1] + 0.06, mix(b.Spine, b.Neck, bib)[1], 5), { sides, ease: () => 0.052 })
   const rings = [...low, ...chest]
   const open = rings.map((ring, r) => { const half = r > 9 ? 3 : r > 7 ? 3.6 : 5; return Array.from({ length: 11 }, (_, i) => { const at = ((i - 5) / 5) * half; const lo = Math.floor(at); return mix(ring[(lo + sides) % sides], ring[(lo + 1 + sides) % sides], at - lo) }) })
   return join('avental', 'roupa', [
@@ -289,19 +323,44 @@ function cape(t, color, trim, { length = 0.85, wide = 0.2 } = {}) {
 }
 const shadeOf = (hex) => `#${[1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) * 0.8).toString(16).padStart(2, '0')).join('')}`
 /** Barba e bigode em mechas a partir do queixo. */
-function beard(t, color, light, long) {
+function beard(t, color, light, long, width = 1) {
   const s = scalp(t)
   const h = t.head
   const pieces = []
   for (const [az, reach, w, tone] of [[0, 1, 0.04, color], [-22, 0.92, 0.036, light], [22, 0.92, 0.036, color], [-44, 0.7, 0.032, color], [44, 0.7, 0.032, light], [-66, 0.4, 0.026, color], [66, 0.4, 0.026, color]]) {
     const root = s.at(az, -60 + Math.abs(az) * 0.12, 0.002)
-    pieces.push(lock('barba', [root, add(root, [Math.sin(az * deg) * 0.012, -long * 0.35 * reach, 0.03]), add(root, [-Math.sin(az * deg) * 0.02, -long * reach, 0.032])], w * h, 0.024 * h, s.out(az, -30), tone))
+    pieces.push(lock('barba', [root, add(root, [Math.sin(az * deg) * 0.012, -long * 0.35 * reach, 0.03]), add(root, [-Math.sin(az * deg) * 0.02, -long * reach, 0.032])], w * h * width, 0.024 * h, s.out(az, -30), tone))
   }
   for (const d of [-1, 1]) {
     const lip = s.at(d * 3, -43, 0.004)
     pieces.push(lock('bigode', [lip, add(lip, [d * 0.03, -0.004, 0.006]), add(lip, [d * 0.055, -0.03, -0.01])], 0.013 * h, 0.012 * h, [0, 0, 1], light))
   }
   return join('barba', 'cabeca', pieces)
+}
+
+/** Capacete de minerador: cúpula, aba e lampião na testa. */
+function helmet(t, color, dark, light) {
+  const s = scalp(t)
+  const h = t.head
+  const ring = (el, out) => Array.from({ length: 24 }, (_, i) => { const az = ((i / 24) * 360 + 180) % 360 - 180; return s.at(az, el + 10 * Math.cos(az * deg), out) })
+  const lamp = s.at(0, 50, 0.085 * h)
+  return join('capacete', 'cabeca', [
+    cap(s, (az) => 26 + 10 * Math.cos(az * deg), color, color, 0.085 * h),
+    loft('aba', '', [ring(24, 0.05 * h), ring(22, 0.1 * h), ring(26, 0.102 * h), ring(29, 0.052 * h)], dark),
+    box('suporte', '', add(lamp, [0, 0, -0.012]), [0.075 * h, 0.075 * h, 0.03 * h], dark),
+    box('luz', '', add(lamp, [0, 0, 0.012]), [0.05 * h, 0.05 * h, 0.02 * h], light),
+  ])
+}
+
+/** Capuz: casca aberta no rosto, com a ponta caída para trás. */
+function hood(t, color, dark) {
+  const s = scalp(t)
+  const h = t.head
+  const low = (az) => { const a = Math.abs(az); return a < 42 ? 52 - a * 0.25 : a < 78 ? 41.5 - (a - 42) * 2.7 : -56 }
+  const shell = thicken(cap(s, low, color, dark, 0.075 * h), 0.012)
+  const rim = lock('aba', [-74, -56, -40, -20, 0, 20, 40, 56, 74].map((az) => s.at(az, low(az) + 3, 0.062 * h)), 0.022 * h, 0.022 * h, [0, 0.3, 1], dark)
+  const tail = lock('ponta', [s.at(180, 62, 0.04 * h), s.at(180, 34, 0.13 * h), s.at(180, 0, 0.12 * h), s.at(180, -26, 0.05 * h)], 0.11 * h, 0.05 * h, [0, 0, -1], color)
+  return join('capuz', 'cabeca', [shell, rim, tail])
 }
 
 const size = (x, y = x, z = x) => ({ size: [x, y, z] })
@@ -319,6 +378,28 @@ export const GOBLIN = {
 }
 
 export const CHARACTERS = {
+  samurai: {
+    shape: MALE, triangles: 10500, head: 1.13, skin: 'personagem_base.webp',
+    pieces: (t) => {
+      const hip = t.b.Hips[1]
+      const neck = t.b.Neck[1]
+      const lapel = (side) => lock('gola', [[side * 0.11, neck - 0.025, 0.13], [side * 0.035, neck - 0.13, 0.17], [-side * 0.15, hip + 0.1, 0.18]], 0.034, 0.01, [0, 0, 1], side < 0 ? '#a3a39c' : '#777a75')
+      const outerSleeve = loft('manga_haori', 'roupa', arm(t, 0.05, 1, 10, (k) => 0.035 + 0.075 * bell(k, 0.4, 0.42)), '#252828', { end: true })
+      const sheath = lock('bainha', [[-0.26, hip + 0.015, 0.12], [-0.02, hip - 0.055, 0.14], [0.29, hip - 0.13, 0.07], [0.61, hip - 0.21, -0.04]], 0.027, 0.028, [0, 1, 0], '#151719')
+      return [
+        trousers(t, '#222527', '#171a1c', { from: 0.11, loose: 0.085 }),
+        boots(t, { top: 0.38, main: '#292c2b', cuff: '#888479', sole: '#171919' }),
+        shirt(t, '#a5a49c', '#74766f', { from: 0.2, loose: 0.06, cuff: '#82847e' }),
+        tunic(t, { main: '#373a39', dark: '#292c2b', trim: '#303332', length: 0.51, flare: 0.17, vneck: 0.16, slit: 2 }),
+        join('mangas_haori', 'roupa', [outerSleeve, { ...mirror(outerSleeve), faces: mirror(outerSleeve).faces.map((face) => ({ ...face, color: '#444746' })) }]),
+        cape(t, '#202323', '#282b2b', { length: 0.66, wide: 0.3 }),
+        join('golas', 'tronco', [lapel(-1), lapel(1)]),
+        belt(t, { main: '#d3d0c4', metal: '#242627', wide: 0.09, y: 0.025 }),
+        join('katana_embainhada', 'quadril', [sheath, box('punho', '', [-0.32, hip + 0.035, 0.12], [0.19, 0.042, 0.044], '#292929'), box('guarda', '', [-0.235, hip + 0.014, 0.12], [0.024, 0.11, 0.105], '#77756e')]),
+        hairMale(t, '#181a1b', '#292c2d', '#0e1011', { spikes: 1.2 }),
+      ]
+    },
+  },
   viajante: {
     shape: MALE, triangles: 11000, head: 1.13, skin: 'personagem_base.webp',
     pieces: (t) => [
@@ -348,16 +429,19 @@ export const CHARACTERS = {
     ],
   },
   goblin: {
-    shape: GOBLIN, triangles: 10000, head: 1.2, skin: 'personagem_goblin.webp',
+    shape: GOBLIN, triangles: 10000, head: 1.2, skin: 'personagem_goblin.webp', replaceBody: true,
     pieces: (t) => [
-      trousers(t, '#6a5238', '#54402b', { from: 0.2, loose: 0.03 }),
-      tunic(t, { main: '#7b5a35', dark: '#5f4427', trim: '#94713f', length: 0.13, flare: 0.05, vneck: 0.08, slit: 2 }),
-      belt(t, { main: '#46301f', metal: '#b98a3e', pouch: '#9a7440', wide: 0.04 }),
-      bracers(t, '#8d7a5a', '#6d5c41', 0.05, 0.42),
-      pauldron(t, '#5f4427', '#94713f'),
-      scarf(t, '#a8452f', '#7f3324', { tail: 0.2, fat: 0.028 }),
-      goblinFace(t, '#97b95b', '#c98a63', '#f4ecd0', C.gold),
-      tuft(t, '#3c3a2a', '#57533a'),
+      goblinBody(t),
+      trousers(t, '#4a382b', '#372b24', { from: 0.21, loose: 0.055 }),
+      shirt(t, '#b6803e', '#926632', { from: 0.37, loose: 0.045, cuff: '#d2c09b' }),
+      tunic(t, { main: '#b6803e', dark: '#916631', trim: '#c6995b', length: 0.2, flare: 0.04, vneck: 0.05, slit: 1 }),
+      goblinVest(t),
+      belt(t, { main: '#d0b894', metal: '#8f6b3c', pouch: '#69442c', wide: 0.065 }),
+      bracers(t, '#573b2b', '#79563a', 0.04, 0.33),
+      pauldron(t, '#654635', '#9d7047'),
+      scarf(t, '#9f4438', '#78352d', { tail: 0.16, fat: 0.031 }),
+      goblinFace(t, '#96b95b', '#c48668', '#eee5bd', C.gold),
+      tuft(t, '#382b25', '#574036'),
     ],
   },
   mira: {
@@ -388,18 +472,64 @@ export const CHARACTERS = {
     ],
   },
   borin: {
-    shape: { ...MALE, Head: size(1.12), Hips: size(1.12, 0.92, 1.18), Spine: size(1.18, 0.9, 1.28), Chest: size(1.18, 0.94, 1.18), Neck: size(1.2, 0.8, 1.2), ...both('UpperArm', size(1.12, 0.96, 1.35)), ...both('LowerArm', size(1.12, 0.96, 1.3)), ...both('Hand', size(1.16)), ...both('UpperLeg', size(1.1, 0.84, 1.14)), ...both('LowerLeg', size(1.1, 0.84, 1.14)), ...both('Foot', size(1.12)), ...both('Toes', size(1.12)) },
-    triangles: 7000, head: 1.12, skin: 'personagem_base.webp',
+    shape: { ...MALE, Head: size(1.2), Hips: size(1.25, 0.88, 1.27), Spine: size(1.32, 0.9, 1.35), Chest: size(1.34, 0.94, 1.32), Neck: size(1.25, 0.8, 1.23), ...both('Shoulder', size(1.18, 0.94, 1.15)), ...both('UpperArm', size(1.24, 0.96, 1.36)), ...both('LowerArm', size(1.2, 0.96, 1.34)), ...both('Hand', size(1.16)), ...both('UpperLeg', size(1.18, 0.83, 1.2)), ...both('LowerLeg', size(1.14, 0.83, 1.16)), ...both('Foot', size(1.15)), ...both('Toes', size(1.15)) },
+    triangles: 8500, head: 1.2, skin: 'personagem_base.webp',
+    pieces: (t) => {
+      const { b } = t
+      const hip = b.Hips[1]
+      const strap = (side) => lock('tira_avental', [[side * 0.16, b.Neck[1] - 0.09, 0.11], [side * 0.2, b.Chest[1] - 0.1, 0.17], [side * 0.2, hip + 0.11, 0.2]], 0.033, 0.014, [0, 0, 1], '#8d5a35')
+      const braid = (side) => {
+        const root = scalp(t).at(side * 26, -48, 0.035)
+        return join('tranca', 'cabeca', [lock('barba_trancada', [root, add(root, [side * 0.012, -0.12, 0.024]), add(root, [side * 0.025, -0.29, 0.035])], 0.027, 0.027, [0, 0, 1], '#3e302a'), box('argola', '', add(root, [side * 0.025, -0.28, 0.035]), [0.045, 0.033, 0.04], '#b99352')])
+      }
+      return [
+        trousers(t, '#332e2b', '#272320', { from: 0.24, loose: 0.05 }),
+        boots(t, { top: 0.78, main: '#4a3327', cuff: '#694632', sole: '#251d1a' }),
+        shirt(t, '#423934', '#302925', { from: 0.43, loose: 0.045, cuff: '#71635b' }),
+        tunic(t, { main: '#423934', dark: '#302925', trim: '#302925', length: 0.3, flare: 0.06, vneck: 0.06 }),
+        apron(t, '#9b6337', '#704624', { skirt: { length: 0.4, flare: 0.08 }, reach: 1.12, bib: 0.68 }),
+        join('tiras_avental', 'tronco', [strap(-1), strap(1)]),
+        belt(t, { main: '#432b21', metal: '#ad8c53', pouch: '#744b30', wide: 0.075 }),
+        bracers(t, '#493128', '#826347', 0.02, 0.31),
+        join('ferramentas', 'quadril', [lock('cabo_martelo', [[0.28, hip + 0.02, 0.13], [0.28, hip - 0.2, 0.14]], 0.018, 0.018, [0, 0, 1], '#63432d'), box('cabeca_martelo', '', [0.28, hip - 0.21, 0.14], [0.13, 0.055, 0.06], '#777875'), box('pano', '', [-0.28, hip - 0.2, 0.2], [0.14, 0.25, 0.018], '#c9bdab')]),
+        hairMale(t, '#49372f', '#706058', '#2d2522', { back: 0.12, spikes: 0.04 }),
+        join('coque', 'cabeca', [box('cabelo_preso', '', scalp(t).at(180, -32, 0.035), [0.105, 0.09, 0.105], '#49372f'), lock('rabo_curto', [scalp(t).at(180, -32, 0.035), add(scalp(t).at(180, -32, 0.035), [0, -0.055, -0.015]), add(scalp(t).at(180, -32, 0.035), [0, -0.09, -0.03])], 0.035, 0.024, [0, 0, -1], '#3a2d29')]),
+        join('barba_cheia', 'cabeca', [lock('base', [scalp(t).at(0, -42, 0.026), add(scalp(t).at(0, -42, 0.026), [0, -0.13, 0.025]), add(scalp(t).at(0, -42, 0.026), [0, -0.27, 0.035])], 0.095, 0.046, [0, 0, 1], '#3d302a')]),
+        beard(t, '#49372f', '#706058', 0.29, 1.7), braid(-1), braid(1),
+      ]
+    },
+  },
+  bento: {
+    shape: { ...MALE, Hips: size(1.04, 0.94, 1.08), Spine: size(1.06, 0.92, 1.12), Chest: size(1.08, 0.95, 1.08), ...both('UpperArm', size(1.05, 0.97, 1.16)), ...both('LowerArm', size(1.06, 0.97, 1.18)), ...both('UpperLeg', size(1.04, 0.88, 1.06)), ...both('LowerLeg', size(1.04, 0.88, 1.06)) },
+    triangles: 7000, head: 1.13, skin: 'personagem_base.webp',
     pieces: (t) => [
-      trousers(t, '#4d4038', '#3d332c', { from: 0.28, loose: 0.03 }),
-      boots(t, { top: 0.84, main: '#43322a', cuff: '#5e473a', sole: '#2b201a' }),
-      shirt(t, '#a34a37', '#86392a', { from: 0.5, loose: 0.02, cuff: '#86392a' }),
-      tunic(t, { main: '#a34a37', dark: '#86392a', trim: '#86392a', length: 0.36, flare: 0.05, vneck: 0.09 }),
-      belt(t, { main: '#43322a', metal: C.metal, pouch: '#7d5a3c', wide: 0.06 }),
-      apron(t, '#7a563c', '#5a3d2a', { skirt: { length: 0.36, flare: 0.05 }, reach: 1.1, bib: 0.62 }),
-      bracers(t, '#43322a', C.metal, 0.03, 0.38),
-      hairMale(t, '#7a3a24', '#9c5236', '#5c2a1a', { spikes: 0.4 }),
-      beard(t, '#7a3a24', '#9c5236', 0.2),
+      trousers(t, '#54616b', '#434e57', { from: 0.3, loose: 0.03 }),
+      boots(t, { top: 0.8, main: '#4a3a30', cuff: '#6b5444', sole: '#2e241e' }),
+      shirt(t, '#d9cba6', '#bba982', { from: 0.46, loose: 0.026, cuff: '#bba982' }),
+      tunic(t, { main: '#7c6446', dark: '#634f37', trim: '#4a3a30', length: 0.17, flare: 0.05, vneck: 0.12 }),
+      belt(t, { main: '#4a3a30', metal: C.metal, pouch: '#8a6843', wide: 0.055 }),
+      bracers(t, '#4a3a30', '#6b5444', 0.03, 0.36),
+      scarf(t, '#d99a3a', '#b37a28', { tail: 0.12, fat: 0.036 }),
+      hairMale(t, '#5a4a40', '#776457', '#43372f', { spikes: 0.1 }),
+      beard(t, '#5a4a40', '#776457', 0.11),
+      helmet(t, '#d8a23c', '#9a6f28', '#fff3c4'),
+    ],
+  },
+  varek: {
+    shape: { ...MALE, Chest: size(0.9, 1.02, 0.92), Spine: size(0.88, 1.02, 0.92), ...both('UpperArm', size(0.9, 1.02, 0.84)), ...both('LowerArm', size(0.9, 1.02, 0.84)), ...both('UpperLeg', size(0.95, 1.02, 0.95)), ...both('LowerLeg', size(0.95, 1.02, 0.95)) },
+    triangles: 7000, head: 1.13, skin: 'personagem_base.webp',
+    pieces: (t) => [
+      trousers(t, '#2f2b3d', '#25212f', { from: 0.3, loose: 0.012 }),
+      boots(t, { top: 0.95, main: '#3a2c33', cuff: '#574049', sole: '#1f181d' }),
+      shirt(t, '#5b4a72', '#48395c', { from: 0.1, loose: 0.03, cuff: '#2f7a75' }),
+      tunic(t, { main: '#3d3157', dark: '#302645', trim: '#2f8a80', length: 0.46, flare: 0.09, vneck: 0.07 }),
+      belt(t, { main: '#2a2029', metal: '#c9b26a', pouch: '#6a4a3a', wide: 0.06 }),
+      baldric(t, '#4a343c', '#c9b26a'),
+      bracers(t, '#2a2029', '#2f8a80', 0.03, 0.34),
+      cape(t, '#352a4e', '#2f8a80', { length: 0.94, wide: 0.2 }),
+      scarf(t, '#2f7a75', '#245f5c', { tail: 0.1, fat: 0.042 }),
+      hairMale(t, '#24202e', '#4a4260', '#1a1722', { spikes: 0 }),
+      hood(t, '#42345f', '#302645'),
     ],
   },
   eldric: {
@@ -418,14 +548,29 @@ export const CHARACTERS = {
     ],
   },
 }
-/** Moicano curto e bagunçado do goblin. */
+/** Penteados avulsos da criação de personagem, em quatro cores fixas que o jogo troca: principal, clara, escura e laço. */
+export const HAIR_TONES = ['#100000', '#200000', '#300000', C.red]
+const [H, HL, HD, TIE] = HAIR_TONES
+export const HAIRSTYLES = {
+  solto: (t) => hairMale(t, H, HL, HD),
+  liso: (t) => hairMale(t, H, HL, HD, { spikes: 0.1 }),
+  longo: (t) => hairMale(t, H, HL, HD, { back: 0.36, spikes: 0.5 }),
+  rabo: (t) => hairPonytail(t, H, HL, HD, TIE),
+}
+/** Cabelo preso do goblin, feito para a cabeça própria. */
 function tuft(t, color, light) {
-  const s = scalp(t)
-  return join('cabelo', 'cabeca', [[60, 0.05, color], [78, 0.075, light], [100, 0.085, color], [122, 0.075, color], [145, 0.055, light]].map(([el, lift, tone], i) => {
-    const [az, e] = el > 90 ? [180, 180 - el] : [0, el]
-    const root = s.at(az, e, -0.004)
-    const out = s.out(az, e)
-    return lock('tufo', [root, add(add(root, out, lift * 0.6), [i % 2 ? 0.01 : -0.01, 0, -0.02]), add(add(root, out, lift), [i % 2 ? -0.015 : 0.015, 0, -0.07])], 0.036, 0.034, [0, 0.4, 1], tone)
-  }))
+  const [x, y, z] = t.b.Head
+  const capRings = [[0.205, 0.137, 0.106], [0.255, 0.125, 0.09], [0.315, 0.045, 0.045]].map(([dy, rx, rz]) =>
+    Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8; return [x + Math.sin(a) * rx, y + dy, z + Math.cos(a) * rz] }))
+  const pieces = [loft('massa_cabelo', '', capRings, color, { start: true, end: true })]
+  for (const side of [-1, 1]) {
+    pieces.push(lock('mecha_lateral', [[x + side * 0.11, y + 0.265, z + 0.025], [x + side * 0.135, y + 0.18, z + 0.025], [x + side * 0.132, y + 0.115, z + 0.01]], 0.036, 0.023, [0, 0, 1], color))
+    pieces.push(lock('franja', [[x + side * 0.02, y + 0.315, z + 0.02], [x + side * 0.085, y + 0.265, z + 0.09], [x + side * 0.105, y + 0.205, z + 0.113]], 0.043, 0.022, [0, 0, 1], side > 0 ? light : color))
+  }
+  pieces.push(loft('coque', '', [[0.295, 0.032], [0.335, 0.052], [0.37, 0.032], [0.39, 0.008]].map(([dy, radius]) =>
+    Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return [x + Math.sin(a) * radius, y + dy, z - 0.07 + Math.cos(a) * radius] })), color, { start: true, end: true }))
+  pieces.push(lock('rabo_preso', [[x, y + 0.33, z - 0.09], [x + 0.025, y + 0.29, z - 0.16], [x + 0.06, y + 0.22, z - 0.19]], 0.048, 0.034, [0, 0, -1], light))
+  pieces.push(box('laco', '', [x, y + 0.32, z - 0.12], [0.085, 0.024, 0.025], '#b58b50'))
+  return join('cabelo', 'cabeca', pieces)
 }
 export { tailor, hairMale, C, deg, bell, fromFront, TORSO, leg, arm, sleevePath, dot, thicken }

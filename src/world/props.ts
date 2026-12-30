@@ -1,28 +1,37 @@
 import * as THREE from 'three'
 import type { ItemId } from '../data/items.ts'
+import { wanted, ways } from '../game/quests.ts'
+import type { GameState } from '../game/state.ts'
 import { parts, texture } from '../engine/assets.ts'
 import { Sculpt, glow, toon, tube, v } from '../engine/sculpt.ts'
 import { addCircle } from './colliders.ts'
-import { PLACES, at, height, type Point } from './layout.ts'
+import { PLACES, RUINS, at, height, type Point } from './layout.ts'
 
 /** Algo com que o jogador interage pela tecla de ação. */
 export type Spot = {
   id: string
   label: string
-  kind: 'gather' | 'inspect'
+  kind: 'gather' | 'inspect' | 'door' | 'forge' | 'use'
   position: THREE.Vector3
   mesh: THREE.Object3D
   item?: ItemId
   text?: string
   /** Segundos até voltar a existir; ausente = não some. */
   regrow?: number
+  /** Exige a picareta. */
+  tool?: boolean
+  /** Só existe neste ponto da história. */
+  only?: (state: GameState) => boolean
+  /** Porta: para onde leva e para onde o jogador fica virado. */
+  to?: Point
+  yaw?: number
   gone: number
 }
 
 const near = (place: Point, east: number, north: number): Point => ({ x: place.x + east, z: place.z - north })
 
 /** Pontos que os marcadores de quest usam além de NPCs, lugares e objetos. */
-export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36) }
+export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall }
 
 export function buildProps(): { group: THREE.Group; spots: Spot[]; animate: (time: number) => void } {
   const group = new THREE.Group()
@@ -132,13 +141,15 @@ export function buildProps(): { group: THREE.Group; spots: Spot[]; animate: (tim
   const piece = shard(0.62, 0.13)
   const floating = new THREE.Group().add(piece)
   piece.position.y = 0.5
-  spot('crystal', 'gather', 'Recolher o cristal', floating, near(PLACES.crystal, 1.6, -1.6), { item: 'pulse_crystal' })
+  spot('crystal', 'gather', 'Recolher o cristal', floating, near(PLACES.crystal, 1.6, -1.6), { item: 'pulse_crystal', only: (s) => wanted(s, 'pick:crystal') })
 
   const sign = new THREE.Object3D()
   spot('fork_sign', 'inspect', 'Ler a placa', sign, at(63.5, 160.5), { text: 'Oeste: Clareira das ervas e ruínas. Leste: Acampamento dos caçadores. Norte: alguém riscou o nome e escreveu “luz”.' })
 
-  spot('mine_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), near(PLACES.mine_trail, -2.5, 1), { text: 'Pedra caída fecha a trilha da Mina de Pedraluz. Do outro lado, uma luz azul respira. (A mina chega na próxima etapa do jogo.)' })
-  spot('ruins_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), near(PLACES.ruins_trail, 1.5, -3), { text: 'Algo enorme espera entre as árvores, imóvel, coberto de musgo. Ele sabe que você está aqui. (O combate com Tharok chega em uma etapa futura.)' })
+  spot('mine_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), near(PLACES.mine_trail, -2.5, 1), { text: 'Pedra caída fecha a trilha da Mina de Pedraluz. Do outro lado, uma luz azul respira. Alguém da vila vai precisar abrir caminho.', only: (s) => !ways(s).mine })
+  // Na fornalha, longe do alcance de conversa. Boris só empresta a forja depois que a mina volta a dar minério.
+  spot('forge_fire', 'forge', 'Usar a forja', new THREE.Object3D(), { x: 43.7, z: 20.8 }, { only: (s) => ways(s).deep })
+  spot('ruins_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), at(8.2, 217.4), { text: 'Degraus antigos somem debaixo das pedras. Do outro lado, algo enorme respira muito devagar. Lyra está juntando gente para abrir a trilha.', only: (s) => !ways(s).ruins })
 
   return {
     group, spots,

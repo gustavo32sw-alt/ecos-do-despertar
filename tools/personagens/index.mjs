@@ -1,6 +1,7 @@
 /**
  * Personagens feitos sobre o corpo base do Guss.
  *   node tools/personagens/index.mjs esboco <nome> [--refazer]   gera arte/personagens/<nome>.bbmodel para abrir no Blockbench
+ *   node tools/personagens/index.mjs cabelos                     grava os penteados avulsos (cabelo_<estilo>.glb), medidos na cabeça base
  *   node tools/personagens/index.mjs montar <nome>               lê o .bbmodel (com as edições feitas lá) e grava o GLB animável
  */
 import { execFileSync } from 'node:child_process'
@@ -8,13 +9,13 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'
 import { glb } from '../glb.mjs'
-import { CHARACTERS, tailor } from './guarda-roupa.mjs'
+import { CHARACTERS, HAIRSTYLES, HAIR_TONES, tailor } from './guarda-roupa.mjs'
 import { cross, dot, hit, loadBody, simplify, sub, unit, weigher } from './molde.mjs'
 
 const UNIT = 16 // unidades do Blockbench por metro, a mesma escala dos trajes do projeto Unity
 const [mode, name, flag] = process.argv.slice(2)
 const character = CHARACTERS[name]
-if (!character || !['esboco', 'montar'].includes(mode)) throw new Error(`Uso: esboco|montar + um de: ${Object.keys(CHARACTERS).join(', ')}`)
+if (mode !== 'cabelos' && (!character || !['esboco', 'montar'].includes(mode))) throw new Error(`Uso: cabelos, ou esboco|montar + um de: ${Object.keys(CHARACTERS).join(', ')}`)
 const project = `arte/personagens/${name}.bbmodel`
 
 function png(size, colors) {
@@ -38,7 +39,7 @@ function png(size, colors) {
 async function sketch() {
   if (existsSync(project) && flag !== '--refazer') throw new Error(`${project} já existe e pode ter edições suas. Use --refazer para gerar de novo.`)
   const body = loadBody(character.shape)
-  const light = await simplify(body, character.triangles)
+  const light = character.replaceBody ? null : await simplify(body, character.triangles)
   const pieces = character.pieces({ ...tailor(body), head: character.head })
   const colors = [...new Set(pieces.flatMap((p) => p.faces.map((f) => f.color)))]
   if (colors.length > 256) throw new Error('A paleta só tem 256 cores.')
@@ -47,11 +48,14 @@ async function sketch() {
     name: title, color: 0, origin: [0, 0, 0], rotation: [0, 0, 0], export: true, visibility: true, locked: false, render_order: 'default', allow_mirror_modeling: true,
     vertices: Object.fromEntries(vertices.map((p, i) => [`v${i}`, toBlock(p)])), faces: Object.fromEntries(faces.map((f, i) => [`f${i}`, f])), type: 'mesh', uuid: randomUUID(),
   })
-  const elements = [mesh('corpo', light.position, Array.from({ length: light.index.length / 3 }, (_, i) => {
+  const elements = character.replaceBody ? [] : [mesh('corpo', light.position, Array.from({ length: light.index.length / 3 }, (_, i) => {
     const ids = light.index.slice(i * 3, i * 3 + 3)
     return { uv: Object.fromEntries(ids.map((v) => [`v${v}`, light.uv[v].map((x) => x * 16)])), vertices: ids.map((v) => `v${v}`), texture: 0 }
-  }))]
-  const groups = new Map([['corpo', [elements[0].uuid]]])
+  }).filter((f) => !character.replaceHead || !f.vertices.every((id) => {
+    const [x, y, z] = light.position[Number(id.slice(1))]
+    return y > body.bone.Head[1] - 0.045 && Math.abs(x) < 0.18 && Math.abs(z - body.bone.Head[2]) < 0.18
+  })))]
+  const groups = new Map(character.replaceBody ? [] : [['corpo', [elements[0].uuid]]])
   for (const piece of pieces) {
     const element = mesh(piece.name, piece.vertices, piece.faces.map(({ v, color }) => {
       const cell = colors.indexOf(color)
@@ -70,7 +74,7 @@ async function sketch() {
     outliner: [...groups].map(([title, children]) => ({ name: title, origin: [0, 0, 0], color: 0, uuid: randomUUID(), export: true, mirror_uv: false, isOpen: false, locked: false, visibility: true, autouv: 0, children })),
     textures: [image('pele.png', skin, '0', 1024), image('paleta.png', palette, '1', 16)],
   }))
-  console.log(project, `corpo ${light.index.length / 3} tris;`, pieces.map((p) => `${p.name} ${p.faces.reduce((s, f) => s + f.v.length - 2, 0)}`).join(', '))
+  console.log(project, character.replaceBody ? 'corpo criado do zero;' : `corpo ${light.index.length / 3} tris;`, pieces.map((p) => `${p.name} ${p.faces.reduce((s, f) => s + f.v.length - 2, 0)}`).join(', '))
 }
 
 /** Grupos presos a um osso só; os demais herdam os pesos do corpo. */
@@ -85,7 +89,8 @@ function assemble() {
   const known = new Map((model.groups ?? []).map((g) => [g.uuid, g.name]))
   const walk = (nodes, group) => nodes.forEach((n) => (typeof n === 'string' ? groupOf.set(n, group) : walk(n.children ?? [], n.name ?? known.get(n.uuid))))
   walk(model.outliner, 'roupa')
-  const primitives = { pele: [], roupas: [] }
+  // O cabelo fica à parte para o jogo poder trocar o penteado; por isso ele também não recorta a pele.
+  const primitives = { pele: [], roupas: [], cabelo: [] }
   for (const e of model.elements) {
     if (e.type !== 'mesh' || e.export === false || e.visibility === false) continue
     const turn = rotation(e.rotation ?? [0, 0, 0])
@@ -97,7 +102,7 @@ function assemble() {
       const v = around4(f.vertices, points)
       return v.slice(2).map((_, i) => [v[0], v[i + 1], v[i + 2]].map((key) => ({ key: `${e.uuid}${key}`, p: points[key], uv: f.uv[key].map((x) => x / 16) })))
     })
-    const texture = model.textures[Object.values(e.faces)[0].texture]?.name.startsWith('pele') ? 'pele' : 'roupas'
+    const texture = model.textures[Object.values(e.faces)[0].texture]?.name.startsWith('pele') ? 'pele' : e.name === 'cabelo' ? 'cabelo' : 'roupas'
     primitives[texture].push({ group: groupOf.get(e.uuid) ?? 'roupa', faces })
   }
   const cloth = primitives.roupas.flatMap((x) => x.faces)
@@ -129,6 +134,19 @@ function assemble() {
   glb(`${name}.glb`, { primitives: built, bones: body.bones })
   const palette = model.textures.find((t) => t.name.startsWith('paleta'))
   writeFileSync(`public/assets/textures/paleta_${name}.png`, Buffer.from(palette.source.split(',')[1], 'base64'))
+}
+
+function hairs() {
+  const { shape, head } = CHARACTERS.viajante
+  const body = loadBody(shape)
+  for (const [style, make] of Object.entries(HAIRSTYLES)) {
+    const { vertices, faces } = make({ ...tailor(body), head })
+    const points = vertices.map((p) => sub(p, body.bone.Head))
+    const tris = faces.flatMap(({ v, color }) => v.slice(2).map((_, i) => [v[0], v[i + 1], v[i + 2]].map((k) => ({ p: points[k], uv: [(HAIR_TONES.indexOf(color) + 0.5) / HAIR_TONES.length, 0.5] }))))
+    const normals = smooth(tris, 48)
+    const corners = tris.flat()
+    glb(`cabelo_${style}.glb`, { primitives: [{ material: 'cabelo', index: Uint32Array.from(corners.keys()), position: new Float32Array(corners.flatMap((c) => c.p)), normal: new Float32Array(normals.flat(2)), uv: new Float32Array(corners.flatMap((c) => c.uv)) }] })
+  }
 }
 
 function rotation([x, y, z]) {
@@ -197,5 +215,6 @@ function visibleSkin(faces, cloth) {
   return faces.filter((tri, i) => !all[i] || tri.some((c) => open.has(c.key)))
 }
 
-if (mode === 'esboco') await sketch()
+if (mode === 'cabelos') hairs()
+else if (mode === 'esboco') await sketch()
 else assemble()

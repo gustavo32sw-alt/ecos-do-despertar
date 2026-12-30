@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { parts, texture, type ModelName, type TextureName } from '../engine/assets.ts'
 import { toon, uTime } from '../engine/sculpt.ts'
+import type { ViewCuller } from '../engine/visibility.ts'
 import { addCircle } from './colliders.ts'
 import { BOUNDS, CLEARINGS, edgeDistance, height, inVillage, noise, pathDistance, PLACES, random } from './layout.ts'
 
@@ -45,6 +46,7 @@ function scatter(layers: Layer[], instances: Instance[], cell = 60): THREE.Group
   const dummy = new THREE.Object3D()
   for (const [key, items] of chunks) {
     const chunk = new THREE.Group()
+    const bounds = new THREE.Box3()
     const [cx, cz] = key.split(',').map(Number)
     chunk.userData.center = { x: (cx + 0.5) * cell, z: (cz + 0.5) * cell }
     for (const { geometry, material, tinted, shadow, lod } of layers) {
@@ -60,8 +62,14 @@ function scatter(layers: Layer[], instances: Instance[], cell = 60): THREE.Group
       mesh.castShadow = !!shadow
       mesh.receiveShadow = true
       mesh.userData.lod = lod
+      mesh.computeBoundingSphere()
+      const sphere = mesh.boundingSphere!
+      const r = sphere.radius
+      bounds.expandByPoint(new THREE.Vector3(sphere.center.x - r, sphere.center.y - r, sphere.center.z - r))
+      bounds.expandByPoint(new THREE.Vector3(sphere.center.x + r, sphere.center.y + r, sphere.center.z + r))
       chunk.add(mesh)
     }
+    chunk.userData.sphere = bounds.getBoundingSphere(new THREE.Sphere())
     group.add(chunk)
   }
   return group
@@ -165,12 +173,21 @@ export function buildNature(occupied: (x: number, z: number, margin: number) => 
 }
 
 /** Perto, a árvore inteira; longe, a versão leve. Plantas pequenas somem com a distância. */
-export function updateNature(nature: ReturnType<typeof buildNature>, from: { x: number; z: number }): void {
+export function updateNature(nature: ReturnType<typeof buildNature>, from: { x: number; z: number }, view: ViewCuller): void {
   const far = (chunk: THREE.Object3D) => Math.hypot(chunk.userData.center.x - from.x, chunk.userData.center.z - from.z)
   for (const group of nature.trees)
     for (const chunk of group.children) {
-      const lod = far(chunk) < 62 ? 'near' : 'far'
+      const sphere = chunk.userData.sphere as THREE.Sphere
+      chunk.visible = far(chunk) < 430 && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
+      if (!chunk.visible) continue
+      const distance = far(chunk)
+      const previous = chunk.userData.activeLod as 'near' | 'far' | undefined
+      const lod = previous === 'near' && distance < 66 ? 'near' : previous === 'far' && distance > 58 ? 'far' : distance < 62 ? 'near' : 'far'
+      chunk.userData.activeLod = lod
       for (const mesh of chunk.children) mesh.visible = mesh.userData.lod === lod
     }
-  for (const group of nature.small) for (const chunk of group.children) chunk.visible = far(chunk) < 80
+  for (const group of nature.small) for (const chunk of group.children) {
+    const sphere = chunk.userData.sphere as THREE.Sphere
+    chunk.visible = far(chunk) < 80 && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
+  }
 }

@@ -7,6 +7,10 @@ const C = {
   plaster: 0xf3e3c3, plasterWarm: 0xecd0a4, wood: 0x7b4f32, woodDark: 0x553524, plank: 0xa9774a, stone: 0xa7a39b, stoneDark: 0x85827d,
   roof: [0x3d8b69, 0x46997a, 0x35795f], iron: 0x4b5160, gold: 0xe7b94c, glass: 0xffe39a, cloth: 0xf4ead2, red: 0xc9503f, blue: 0x3f78b5,
 }
+/** Barreiras que a história retira, por lugar. */
+export const barriers = new Map<string, () => void>()
+/** Outros cenários também reservam espaço, para árvores e grama não nascerem dentro. */
+export const reserve = (place: Point, r: number) => void footprints.push({ x: place.x, z: place.z, r })
 const footprints: { x: number; z: number; r: number }[] = []
 export const occupied = (x: number, z: number, margin: number) => footprints.some((f) => Math.hypot(x - f.x, z - f.z) < f.r + margin)
 
@@ -365,15 +369,19 @@ export function buildVillage(): THREE.Group {
   const forkSign = set(signpost(3), at(63.5, 160.5), 0.4)
   world.add(forkSign)
   addCircle(63.5, -160.5, 0.35)
-  for (const [place, turn] of [[PLACES.mine_trail, -1.1], [PLACES.ruins_trail, 0.7]] as const) {
+  for (const [id, turn] of [['mine_trail', -1.42], ['ruins_trail', 0.927]] as const) {
+    // O entulho das ruínas fica na garganta da escadaria, onde não dá para contornar.
+    const place = id === 'ruins_trail' ? at(5.5, 219.4) : PLACES[id]
     const s = new Sculpt()
     for (let i = 0; i < 8; i++) {
       const size = 0.8 + rnd() * 1.1
       s.add(new THREE.IcosahedronGeometry(size, 1), pick([0x9aa0a6, 0x868c94, 0xa9adb0]), { at: [-4.2 + i * 1.2, size * 0.3, (rnd() - 0.5) * 1.2], rot: [rnd() * 3, rnd() * 3, 0], scale: [1, 0.8, 1] })
     }
     s.add(tube([v(-4.5, 1.4, 0.6), v(4.5, 1, 0.3)], [0.28, 0.22], 7), C.wood)
-    world.add(set(s.mesh(), place, turn))
-    addBox(place.x, place.z, 10, 1.6, turn, 1.5)
+    const rubble = set(s.mesh(), place, turn)
+    world.add(rubble)
+    const clear = addBox(place.x, place.z, 11, 1.6, turn, 1.5)
+    barriers.set(id, () => { world.remove(rubble); clear() })
     footprints.push({ ...place, r: 5 })
   }
   return world

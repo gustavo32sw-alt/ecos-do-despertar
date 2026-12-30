@@ -1,17 +1,23 @@
+import { weaponModel } from './item-models.ts'
 import * as THREE from 'three'
 import { sound } from '../engine/audio.ts'
 import type { OrbitCamera } from '../engine/camera.ts'
 import type { Input } from '../engine/input.ts'
 import { glow } from '../engine/sculpt.ts'
 import type { Effects } from '../combat/effects.ts'
+import { CLASSES, ESSENCES } from '../data/creation.ts'
+import { WEAPONS } from '../data/recipes.ts'
 import { maxHp, type GameState } from '../game/state.ts'
 import { resolve } from '../world/colliders.ts'
 import { height, smoothstep, type Point } from '../world/layout.ts'
-import { Hero } from './hero.ts'
+import { pickaxe } from '../world/mine.ts'
+import { BIG_BLADE, Hero } from './hero.ts'
 import { locomotion, sample, strideLength, type Pose } from './poses.ts'
 
 export type Target = { position: THREE.Vector3; radius: number; alive: boolean; engaged: boolean }
-export type Strike = { damage: number; reach: number; arc: number; heavy: boolean; flame: boolean }
+export type Strike = { damage: number; reach: number; arc: number; heavy: boolean; flame: boolean
+  /** Runa da Raiz: prende o alvo. */
+  root: boolean }
 
 const STANCE: Pose = { hips: [0.08, -0.2, 0], thighR: [0.16, 0, -0.1], shinR: [0.35, 0, 0], thighL: [-0.42, 0, 0.1], shinL: [0.45, 0, 0], y: -0.07 }
 const LEFT_BACK: Pose = { armL: [0.5, 0, 0.55], foreL: [-0.8, 0, 0] }
@@ -42,13 +48,23 @@ const HEAVY = { time: 0.95, hit: 0.48, keys: [
 ] as [number, Pose][] }
 const GUARD: Pose = { ...STANCE, chest: [0.12, 0.25, 0], head: [0, -0.2, 0], armR: [-1.15, 0.35, 0.1], foreR: [-1.05, 0, 0], hand: [-0.2, 0, 1.15], armL: [-1.05, -0.3, 0], foreL: [-1.25, 0, 0], y: -0.12 }
 const GATHER: Pose = { hips: [0.35, 0, 0], chest: [0.5, 0, 0], armR: [-1.1, 0.3, 0], foreR: [-0.3, 0, 0], armL: [-1.2, -0.3, 0], foreL: [-0.3, 0, 0], thighL: [-1.5, 0, 0.1], shinL: [1.7, 0, 0], thighR: [0.1, 0, -0.1], shinR: [1.6, 0, 0], footR: [0.4, 0, 0], y: -0.4 }
+const MINING = { time: 1.15, hits: [0.42, 0.92], keys: [0, 0.5].flatMap((t): [number, Pose][] => [
+  [t + 0.22, { ...STANCE, chest: [-0.2, -0.3, 0], armR: [-2.6, 0, -0.1], foreR: [-1, 0, 0], hand: [0.3, 0, 0], armL: [-2.2, 0, -0.1], foreL: [-1.1, 0, 0] }],
+  [t + 0.42, { ...STANCE, chest: [0.5, 0.1, 0], armR: [-1, 0, 0.1], foreR: [-0.1, 0, 0], hand: [1.1, 0, 0], armL: [-0.9, 0, -0.2], foreL: [-0.4, 0, 0], y: -0.16 }],
+]) }
+/** Com o escudo do Guardião: o antebraço sobe e gira para pôr o escudo na frente do peito. */
+const SHIELD_GUARD: Pose = { ...GUARD, armL: [-0.6, -0.25, 0], foreL: [-2.15, 1.5, 0] }
 const CAST: Pose = { ...STANCE, chest: [-0.12, 0.35, 0], armR: [-0.4, 0, -0.5], foreR: [-1.2, 0, 0], hand: [-0.6, 0, 0], armL: [-1.7, 0, 0.1], foreL: [-0.7, 0, 0], head: [-0.05, -0.2, 0] }
 const FLINCH: Pose = { ...STANCE, chest: [-0.35, 0.3, 0], head: [0.3, 0, 0], armR: [0.3, 0, -0.7], foreR: [-0.7, 0, 0], armL: [0.2, 0, 0.7], foreL: [-0.8, 0, 0] }
 const FALLEN: Pose = { hips: [-1.45, 0, 0], head: [0.2, 0.5, 0], armR: [0, 0, -1.1], armL: [0, 0, 1.2], thighR: [-0.1, 0, -0.2], thighL: [-0.4, 0, 0.15], shinL: [0.7, 0, 0], y: -0.74 }
 const TUCK: Pose = { chest: [0.9, 0, 0], head: [0.6, 0, 0], armR: [-1.1, 0, 0], foreR: [-1.6, 0, 0], armL: [-1.1, 0, 0], foreL: [-1.6, 0, 0], thighR: [-1.9, 0, 0], thighL: [-1.9, 0, 0], shinR: [2.1, 0, 0], shinL: [2.1, 0, 0], y: -0.42 }
 
-const COST = { dodge: 22, heavy: 26, essence: 35 }
+const COST = { dodge: 22, breath: 9, heavy: 26 }
+/** Custo da Runa da Raiz: o golpe pesado inteiro anda mais devagar. */
+const ROOT_PACE = 0.75
 export const ESSENCE_COOLDOWN = 6
+const PULSE = 0.18
+const WARD = { time: 6, damage: 0.6 }
 const DODGE_TIME = 0.52
 
 type Mode = 'free' | 'attack' | 'heavy' | 'dodge' | 'hurt' | 'cast' | 'gather' | 'dead'
@@ -62,6 +78,10 @@ export class Player {
   essence = 100
   essenceWait = 0
   primed = 0
+  /** Segundos restantes da Pele de Pedra. */
+  ward = 0
+  /** Segundos em que a próxima esquiva sai mais barata (Anel do Segundo Fôlego). */
+  breath = 0
   guarding = false
   walking = false
   speed = 0
@@ -80,13 +100,20 @@ export class Player {
   private tired = 0
   private dodgeDirection = new THREE.Vector3()
   private flame: THREE.Mesh
+  private vein: THREE.Mesh
+  private runeMark: THREE.Mesh
+  private pick = pickaxe()
+  private equipped = ''
+  private weaponViews = new Map<string, THREE.Object3D>()
+  private mining = false
+  private chips = 0
   private readonly state: GameState
   private readonly effects: Effects
   private readonly camera: OrbitCamera
 
   constructor(state: GameState, effects: Effects, camera: OrbitCamera) {
     this.state = state
-    this.body = new Hero(state.body, 'sword')
+    this.body = new Hero(state.body, 'sword', state)
     this.effects = effects
     this.camera = camera
     this.position = new THREE.Vector3(state.position.x, 0, state.position.z)
@@ -95,7 +122,22 @@ export class Player {
     this.flame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.86), glow(0xff7a2a, 2.2))
     this.flame.position.set(0, 0, 0.58)
     this.flame.visible = false
-    this.body.grip.add(this.flame)
+    this.body.grip.add(this.flame, this.pick)
+    // Veio da Espada de Pedraluz, por cima da mesma lâmina.
+    this.vein = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.74), glow(0xb48bff, 1.25))
+    this.vein.position.set(0, 0, 0.56)
+    this.runeMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), glow(0x7dffb0, 1.6))
+    this.runeMark.position.set(0, 0, 0.14)
+    this.runeMark.scale.set(1.5, 1.2, 1)
+    this.body.grip.add(this.vein, this.runeMark)
+  }
+
+  /** Uma Essência ativa em volta do jogador: lâmina acesa ou pele de pedra. */
+  get charged(): boolean {
+    return this.primed > 0 || this.ward > 0
+  }
+  get dodgeCost(): number {
+    return this.breath > 0 ? COST.breath : COST.dodge
   }
 
   get forward(): THREE.Vector3 {
@@ -113,8 +155,12 @@ export class Player {
     this.tired = 0.7
     return true
   }
-  gather(): void {
-    if (this.mode === 'free') this.enter('gather')
+  /** `mining` troca a espada pela picareta e bate duas vezes na pedra. */
+  gather(mining = false): void {
+    if (this.mode !== 'free') return
+    this.mining = mining
+    this.chips = 0
+    this.enter('gather')
   }
   face(point: Point): void {
     this.yaw = Math.atan2(point.x - this.position.x, point.z - this.position.z)
@@ -134,14 +180,17 @@ export class Player {
 
   update(dt: number, time: number, input: Input, targets: Target[]): void {
     const { state } = this
-    this.clock += dt
+    const role = CLASSES[state.class]
+    this.clock += dt * (this.mode === 'heavy' && state.rune === 'root' ? ROOT_PACE : 1) * (this.mode === 'attack' || this.mode === 'heavy' ? role.pace : 1)
     this.calm += dt
+    this.breath = Math.max(0, this.breath - dt)
     this.tired -= dt
     this.essenceWait = Math.max(0, this.essenceWait - dt)
     this.primed = Math.max(0, this.primed - dt)
+    this.ward = Math.max(0, this.ward - dt)
     if (this.tired <= 0) this.stamina = Math.min(100, this.stamina + 26 * dt)
     this.essence = Math.min(100, this.essence + 4 * dt)
-    if (this.calm > 6 && this.mode !== 'dead') state.hp = Math.min(maxHp(state.level), state.hp + maxHp(state.level) * 0.05 * dt)
+    if (this.calm > 6 && this.mode !== 'dead') state.hp = Math.min(maxHp(state), state.hp + maxHp(state) * 0.05 * dt)
 
     const [f, s] = [Number(input.held('forward')) - Number(input.held('back')), Number(input.held('left')) - Number(input.held('right'))]
     const wish = new THREE.Vector3(Math.sin(this.camera.yaw) * f + Math.cos(this.camera.yaw) * s, 0, Math.cos(this.camera.yaw) * f - Math.sin(this.camera.yaw) * s)
@@ -150,7 +199,8 @@ export class Player {
 
     if (input.pressed('attack')) this.buffered = true
     const canCancel = this.mode === 'free' || (this.mode === 'attack' && this.struck)
-    if (canCancel && input.pressed('dodge') && this.spend(COST.dodge)) {
+    if (canCancel && input.pressed('dodge') && this.spend(this.dodgeCost)) {
+      this.breath = 0
       this.enter('dodge')
       this.dodgeDirection.copy(wish.lengthSq() ? wish : this.forward)
       this.yaw = Math.atan2(this.dodgeDirection.x, this.dodgeDirection.z)
@@ -160,11 +210,12 @@ export class Player {
       if (input.pressed('heavy') && this.spend(COST.heavy)) {
         this.aim(wish, targets)
         this.enter('heavy')
-      } else if (input.pressed('essence') && this.essenceWait === 0 && this.essence >= COST.essence) {
-        this.essence -= COST.essence
+      } else if (input.pressed('essence') && this.essenceWait === 0 && this.essence >= WEAPONS[state.weapon].essence) {
+        this.essence -= WEAPONS[state.weapon].essence
         this.essenceWait = ESSENCE_COOLDOWN
         this.enter('cast')
-        sound.flame()
+        if (state.essence === 'flame') sound.flame()
+        else sound.pick()
       } else if (this.buffered) this.swing(0, wish, targets)
     }
     this.guarding = this.mode === 'free' && input.held('block') && this.stamina > 0
@@ -177,9 +228,9 @@ export class Player {
     if (this.mode === 'free') {
       if (wish.lengthSq()) {
         const sprint = input.held('sprint') && this.stamina > 1 && !this.guarding
-        targetSpeed = this.guarding ? 1.9 : this.walking ? 1.9 : sprint ? 7.6 : 4.9
+        targetSpeed = (this.guarding ? 1.9 : this.walking ? 1.9 : sprint ? 7.6 : 4.9) * role.move
       }
-      if (this.guarding) pose = GUARD
+      if (this.guarding) pose = state.class === 'guardiao' ? SHIELD_GUARD : GUARD
     } else if (this.mode === 'attack' || this.mode === 'heavy') {
       const heavy = this.mode === 'heavy'
       const move = heavy ? HEAVY : COMBO[this.combo]
@@ -205,13 +256,27 @@ export class Player {
     } else if (this.mode === 'cast') {
       pose = CAST
       const at = this.body.grip.getWorldPosition(new THREE.Vector3())
-      if (Math.random() < dt * 60) this.effects.burst(at, 0xff8a3a, 1, { speed: 1, gravity: -3, size: 0.07, bright: 2 })
+      const { color } = ESSENCES[state.essence]
+      if (Math.random() < dt * 60) this.effects.burst(at, color, 1, { speed: 1, gravity: -3, size: 0.07, bright: 2 })
       if (this.clock > 0.45) {
-        this.primed = 8
-        this.effects.ring(this.position, 1.5, 0xff8a3a)
-        this.effects.burst(at, 0xff7a2a, 16, { speed: 2.4, gravity: -2, bright: 2.2 })
+        if (state.essence === 'flame') this.primed = 8
+        else if (state.essence === 'stone') this.ward = WARD.time
+        else state.hp = Math.min(maxHp(state), state.hp + maxHp(state) * PULSE)
+        this.effects.ring(this.position, 1.5, color)
+        this.effects.burst(state.essence === 'flame' ? at : this.position.clone().setY(this.position.y + 1), color, 16, { speed: 2.4, gravity: -2, bright: 2.2 })
         this.enter('free')
       }
+    } else if (this.mode === 'gather' && this.mining) {
+      pose = sample(MINING.keys, this.clock)
+      snappy = 26
+      if (this.clock >= MINING.hits[this.chips]) {
+        this.chips++
+        sound.mine()
+        this.camera.kick(0.25)
+        this.effects.burst(this.position.clone().addScaledVector(this.forward, 1.1).setY(this.position.y + 0.8), 0xffd9a0, 10, { speed: 2.6, size: 0.06, bright: 1.8 })
+        if (this.chips === MINING.hits.length) this.onGathered()
+      }
+      if (this.clock > MINING.time) this.enter('free')
     } else if (this.mode === 'gather') {
       pose = GATHER
       if (this.clock > 0.6 && !this.struck) {
@@ -261,6 +326,26 @@ export class Player {
     this.body.group.position.copy(this.position)
     this.body.group.rotation.y = this.yaw
     this.flame.visible = this.primed > 0
+    this.pick.visible = this.mining && this.mode === 'gather'
+    if (this.equipped !== state.weapon) {
+      const old = this.body.grip.children[0]
+      if (old) this.body.grip.remove(old)
+      let next = this.weaponViews.get(state.weapon)
+      if (!next) {
+        // A arma inicial do Samurai é a katana que já vem com o corpo.
+        next = old && state.body === 'samurai' && state.weapon === 'travel' ? old : weaponModel(state.weapon)
+        if (next !== old && state.class === 'vanguarda') next.scale.multiplyScalar(BIG_BLADE)
+        this.weaponViews.set(state.weapon, next)
+      }
+      this.body.grip.add(next)
+      this.body.grip.children.splice(this.body.grip.children.indexOf(next), 1)
+      this.body.grip.children.unshift(next)
+      this.equipped = state.weapon
+    }
+    this.body.grip.children[0].visible = !this.pick.visible
+    this.vein.visible = state.weapon === 'pedraluz' && !this.pick.visible
+    this.runeMark.visible = !!state.rune && !this.pick.visible
+    if (this.ward > 0 && Math.random() < dt * 14) this.effects.burst(this.position.clone().setY(this.position.y + 0.3 + Math.random()), ESSENCES.stone.color, 1, { speed: 0.9, size: 0.07, bright: 1.3 })
     if (this.primed > 0) {
       this.flame.scale.set(1 + Math.random() * 0.8, 0.8 + Math.random() * 0.5, 1)
       if (Math.random() < dt * 26) this.effects.burst(this.flame.getWorldPosition(new THREE.Vector3()), 0xff8a3a, 1, { speed: 0.7, gravity: -2.5, size: 0.05, bright: 2 })
@@ -291,22 +376,30 @@ export class Player {
       this.effects.slash(at, this.yaw, { tilt: move.tilt, reverse: move.reverse, color, reach: 1.85 })
       sound.swing()
     }
-    const power = 1 + (this.state.level - 1) * 0.08
-    const damage = ((heavy ? 32 : move.damage) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
-    this.onStrike({ damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame })
+    const power = (1 + (this.state.level - 1) * 0.08) * WEAPONS[this.state.weapon].power
+    const role = CLASSES[this.state.class]
+    const damage = ((heavy ? 32 * role.heavy : move.damage * role.light) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
+    this.onStrike({ damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root' })
   }
 
   /** Recebe um golpe. O resultado diz a quem atacou se houve esquiva ou aparo. */
   receive(damage: number, from: Point): 'dodged' | 'parried' | 'blocked' | 'hit' {
     if (this.mode === 'dead') return 'dodged'
-    if (this.mode === 'dodge' && this.clock < DODGE_TIME * 0.72) return 'dodged'
+    if (this.mode === 'dodge' && this.clock < DODGE_TIME * 0.72) {
+      if (this.state.ring === 'breath' && !this.breath) {
+        this.breath = 4
+        this.effects.ring(this.position, 1.2, 0xffe08a)
+      }
+      return 'dodged'
+    }
     this.calm = 0
     const toward = Math.atan2(from.x - this.position.x, from.z - this.position.z)
     const facing = Math.cos(toward - this.yaw) > 0.2
     const spark = this.position.clone().add(new THREE.Vector3(Math.sin(toward) * 0.5, 1.15, Math.cos(toward) * 0.5))
     if (this.guarding && facing) {
-      const parried = this.guardFor < 0.22
-      if (!parried) this.stamina = Math.max(0, this.stamina - damage * 1.6)
+      const role = CLASSES[this.state.class]
+      const parried = this.guardFor < 0.22 * role.parry
+      if (!parried) this.stamina = Math.max(0, this.stamina - damage * 1.6 * role.guard)
       this.tired = 0.8
       this.effects.burst(spark, parried ? 0xfff0a0 : 0xbfe6ff, parried ? 18 : 9, { bright: 2 })
       this.camera.kick(0.3)
@@ -315,7 +408,7 @@ export class Player {
       this.enter('hurt')
       return 'blocked'
     }
-    this.state.hp = Math.max(0, this.state.hp - damage)
+    this.state.hp = Math.max(0, this.state.hp - damage * (this.ward > 0 ? WARD.damage : 1))
     this.velocity.set(-Math.sin(toward) * 4.5, 0, -Math.cos(toward) * 4.5)
     this.effects.burst(spark, 0xff6a5a, 10)
     this.camera.kick(0.8)
@@ -325,10 +418,16 @@ export class Player {
     return 'hit'
   }
 
+  /** Passa por uma porta: outro lugar, mesmo estado. */
+  travel(to: Point, yaw: number): void {
+    this.position.set(to.x, height(to.x, to.z), to.z)
+    this.velocity.set(0, 0, 0)
+    this.yaw = yaw
+  }
   revive(at: Point): void {
     this.position.set(at.x, height(at.x, at.z), at.z)
     this.velocity.set(0, 0, 0)
-    this.state.hp = maxHp(this.state.level)
+    this.state.hp = maxHp(this.state)
     this.stamina = this.essence = 100
     this.calm = 99
     this.enter('free')

@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { toon, uTime } from '../engine/sculpt.ts'
-import { BOUNDS, CLEARINGS, DEPTH, PATHS, PLAZA_RADIUS, WIDTH, edgeDistance, height, inVillage, noise, pathDistance, random, type Point } from './layout.ts'
+import type { ViewCuller } from '../engine/visibility.ts'
+import { RUIN_PLAN, dungeonCells } from './dungeon.ts'
+import { WATER_CENTER, WATER_RADIUS } from './water.ts'
+import { BOUNDS, CLEARINGS, DEPTH, PATHS, PLAZA_RADIUS, WIDTH, edgeDistance, height, inVillage, nearMouth, noise, pathDistance, random, ruinEdge, RUINS, MARKET, PLACES, smoothstep, type Point } from './layout.ts'
 
 export const MAP_SCALE = 4
 export const uPlayer = { value: new THREE.Vector3() }
@@ -24,6 +27,17 @@ export function paintGround(): HTMLCanvasElement {
     c.globalAlpha = 0.28
     c.beginPath()
     c.ellipse(x, z, 1.5 + rnd() * 5, 1 + rnd() * 2.4, rnd() * 3, 0, 7)
+    c.fill()
+  }
+  // Rocha exposta no paredão da mina.
+  for (let i = 0; i < 1600; i++) {
+    const [x, z] = [172 + rnd() * 38, -232 + rnd() * 40]
+    const bare = nearMouth(x, z) * smoothstep(0.2, 2, edgeDistance(x, z))
+    if (bare < 0.2) continue
+    c.globalAlpha = bare * 0.8
+    c.fillStyle = ['#8f9096', '#9da0a4', '#82848c', '#7f9a6a'][(rnd() * 4) | 0]
+    c.beginPath()
+    c.ellipse(x, z, 0.8 + rnd() * 1.6, 0.6 + rnd(), rnd() * 3, 0, 7)
     c.fill()
   }
   for (const { x, z, r } of CLEARINGS) {
@@ -52,10 +66,45 @@ export function paintGround(): HTMLCanvasElement {
         }
       }
   }
+  // Chão das ruínas: terra escura e musgo por baixo das lajes; é também o desenho delas no mapa.
+  const [west, east] = [RUINS.vault.x - 30, 20]
+  for (let x = west; x < east; x += 0.5)
+    for (let z = RUINS.vault.z - 12; z < -208; z += 0.5) {
+      const edge = ruinEdge(x, z) + (noise(x * 1.3, z * 1.3) - 0.5) * 1.4
+      if (edge > 0.6) continue
+      c.globalAlpha = smoothstep(0.6, -0.4, edge)
+      c.fillStyle = noise(x / 3, z / 3) > 0.62 ? '#7d8f62' : ['#8d8791', '#968f97', '#857f8b'][(rnd() * 3) | 0]
+      c.fillRect(x, z, 0.55, 0.55)
+    }
+  const paving = dungeonCells(RUIN_PLAN.width, RUIN_PLAN.height, RUIN_PLAN.seed)
+  c.globalAlpha = 0.9
+  for (let row = 0; row < RUIN_PLAN.height; row++) for (let col = 0; col < RUIN_PLAN.width; col++) {
+    const x = RUINS.arena.x - 19 + col * RUIN_PLAN.tile
+    const z = RUINS.vault.z - 9 + row * RUIN_PLAN.tile
+    if (ruinEdge(x, z) > 0.1 || Math.hypot(x - PLACES.ruins_trail.x, z - PLACES.ruins_trail.z) < 16) continue
+    c.fillStyle = paving[row * RUIN_PLAN.width + col] ? '#b7ad9f' : '#625e69'
+    c.fillRect(x + 0.12, z + 0.12, RUIN_PLAN.tile - 0.24, RUIN_PLAN.tile - 0.24)
+  }
+  // Mercado das Sombras: terra batida e fria.
   c.globalAlpha = 1
+  const dusk = c.createRadialGradient(MARKET.x, MARKET.z, 0, MARKET.x, MARKET.z, MARKET.r + 1)
+  dusk.addColorStop(0, 'rgba(92,80,104,.95)')
+  dusk.addColorStop(0.75, 'rgba(92,80,104,.8)')
+  dusk.addColorStop(1, 'rgba(92,80,104,0)')
+  c.fillStyle = dusk
+  c.fillRect(MARKET.x - 13, MARKET.z - 13, 26, 26)
   cobbles(c)
   c.fillStyle = '#8a6440'
   for (let row = 0; row < 6; row++) c.fillRect(-82, -13 + row * 2.6, 15, 1.7)
+  c.globalAlpha = 1
+  c.fillStyle = '#385c59'
+  c.beginPath()
+  c.arc(WATER_CENTER.x, WATER_CENTER.z, WATER_RADIUS + 0.8, 0, Math.PI * 2)
+  c.fill()
+  c.fillStyle = '#367c86'
+  c.beginPath()
+  c.arc(WATER_CENTER.x, WATER_CENTER.z, WATER_RADIUS, 0, Math.PI * 2)
+  c.fill()
   return canvas
 }
 
@@ -192,6 +241,7 @@ export function buildGrass(canvas: HTMLCanvasElement, blocked: (x: number, z: nu
       if (!matrices.length) continue
       const mesh = new THREE.InstancedMesh(tuft, material, matrices.length)
       matrices.forEach((m, i) => (mesh.setMatrixAt(i, m), mesh.setColorAt(i, tints[i])))
+      mesh.computeBoundingSphere()
       mesh.receiveShadow = true
       mesh.userData.center = { x: cx + cell / 2, z: cz + cell / 2 }
       group.add(mesh)
@@ -200,10 +250,11 @@ export function buildGrass(canvas: HTMLCanvasElement, blocked: (x: number, z: nu
 }
 
 /** Esconde blocos além da distância; roda poucas vezes por segundo. */
-export function cullByDistance(group: THREE.Object3D, from: Point, limit: number): void {
+export function cullByDistance(group: THREE.Object3D, from: Point, limit: number, view: ViewCuller): void {
   for (const child of group.children) {
     const center = child.userData.center as Point
-    child.visible = Math.hypot(center.x - from.x, center.z - from.z) < limit
+    const sphere = (child as THREE.InstancedMesh).boundingSphere!
+    child.visible = Math.hypot(center.x - from.x, center.z - from.z) < limit && view.sees(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
   }
 }
 
@@ -243,29 +294,35 @@ export function buildSky(): THREE.Group {
   const rnd = random(5)
   const cloudMaterial = new THREE.ShaderMaterial({
     uniforms: { uSun: { value: SUN.clone().normalize() } },
-    vertexShader: 'varying vec3 vN; varying float vY; void main(){ vN = normalize(mat3(modelMatrix) * normal); vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'varying vec3 vN; varying float vY; void main(){ vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 vN; varying float vY; uniform vec3 uSun;
       void main(){ float l = dot(normalize(vN), uSun) * .5 + .5 + vY * .006;
         vec3 c = mix(vec3(.55,.7,.86), vec3(.78,.88,.95), smoothstep(.42,.47,l));
         c = mix(c, vec3(1.,.99,.95), smoothstep(.62,.67,l)); gl_FragColor = vec4(c, 1.); }`,
   })
   const puff = new THREE.IcosahedronGeometry(1, 3)
+  const clouds = new THREE.InstancedMesh(puff, cloudMaterial, 15 * 9)
+  const cloudMatrix = new THREE.Matrix4()
   for (let i = 0; i < 15; i++) {
-    const cloud = new THREE.Group()
+    const cloud = new THREE.Object3D()
     const size = 16 + rnd() * 20
+    const angle = (i / 15) * 6.28 + rnd() * 0.3
+    cloud.position.set(Math.cos(angle) * 620, 110 + rnd() * 150, Math.sin(angle) * 620)
+    cloud.lookAt(0, cloud.position.y, 0)
+    cloud.updateMatrix()
     for (let j = 0; j < 9; j++) {
-      const part = new THREE.Mesh(puff, cloudMaterial)
+      const part = new THREE.Object3D()
       const spread = (j / 8 - 0.5) * 2
       const tall = 1 - spread * spread
       part.scale.set(size * (0.45 + tall * 0.5), size * (0.3 + tall * 0.55 + rnd() * 0.2), size * 0.5)
       part.position.set(spread * size * 2.1, tall * size * 0.4 + rnd() * 4, (rnd() - 0.5) * size * 0.6)
-      cloud.add(part)
+      part.updateMatrix()
+      cloudMatrix.multiplyMatrices(cloud.matrix, part.matrix)
+      clouds.setMatrixAt(i * 9 + j, cloudMatrix)
     }
-    const angle = (i / 15) * 6.28 + rnd() * 0.3
-    cloud.position.set(Math.cos(angle) * 620, 110 + rnd() * 150, Math.sin(angle) * 620)
-    cloud.lookAt(0, cloud.position.y, 0)
-    sky.add(cloud)
   }
+  clouds.computeBoundingSphere()
+  sky.add(clouds)
   const [positions, colors]: number[][] = [[], []]
   const [low, high, snow] = [new THREE.Color(0x9ccbd6), new THREE.Color(0x5d92b8), new THREE.Color(0xeaf6fa)]
   for (let i = 0; i < 46; i++) {

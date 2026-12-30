@@ -23,6 +23,7 @@ export function glb(file, { primitives, bones, clips = [], root }) {
   }
   for (const p of primitives) {
     const attributes = { POSITION: accessor(p.position, 'VEC3', { target: 34962, bounds: true }), NORMAL: accessor(p.normal, 'VEC3', { target: 34962 }), TEXCOORD_0: accessor(p.uv, 'VEC2', { target: 34962 }) }
+    if (p.color) attributes.COLOR_0 = accessor(p.color, 'VEC3', { target: 34962 })
     if (bones) {
       attributes.JOINTS_0 = accessor(p.joints, 'VEC4', { target: 34962 })
       const bytes = new Uint8Array(p.weights.length)

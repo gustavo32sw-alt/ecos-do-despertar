@@ -4,16 +4,16 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { outlineMaterial, smoothNormals, toon } from './sculpt.ts'
 
 /** Feitos no Blockbench sobre o corpo base; ver tools/personagens. */
-export const CHARACTERS = ['viajante', 'viajante_f', 'goblin', 'mira', 'borin', 'lyra', 'eldric'] as const
+export const CHARACTERS = ['viajante', 'viajante_f', 'goblin', 'samurai', 'mira', 'borin', 'lyra', 'eldric', 'bento', 'varek'] as const
 export type CharacterName = (typeof CHARACTERS)[number]
 const MODELS = [
-  ...CHARACTERS,
+  'espada_aventureiro', 'espada_pedraluz', 'montante_guardiao', 'cajado_arcanista', ...CHARACTERS, 'cabelo_solto', 'cabelo_liso', 'cabelo_longo', 'cabelo_rabo',
   'mob_bolota', 'mob_galho', 'mob_musgoso', 'mob_cogumelao', 'lobo_branco', 'lobo_marrom', 'lobo_cinza', 'tharok', 'espada_espadachim',
   'commontree_3', 'commontree_5', 'pine_4', 'pine_5', 'twistedtree_1', 'deadtree_1', 'bush_common', 'bush_common_flowers', 'fern_1', 'mushroom_common', 'rock_medium_1', 'rock_medium_2', 'rock_medium_3', 'flower_3_group', 'flower_4_group',
 ] as const
-const TEXTURES = [
+const TEXTURES = ['paleta_equipamentos.png', 'cajado_arcanista.webp',
   'mobs.webp', 'lobos.webp', 'tharok.webp', 'personagem_base.webp', 'personagem_goblin.webp', 'paleta_espadachim.png',
-  'paleta_viajante.png', 'paleta_viajante_f.png', 'paleta_goblin.png', 'paleta_mira.png', 'paleta_borin.png', 'paleta_lyra.png', 'paleta_eldric.png',
+  'paleta_viajante.png', 'paleta_viajante_f.png', 'paleta_goblin.png', 'paleta_samurai.png', 'paleta_mira.png', 'paleta_borin.png', 'paleta_lyra.png', 'paleta_eldric.png', 'paleta_bento.png', 'paleta_varek.png',
   'bark_normaltree.webp', 'bark_twistedtree.webp', 'bark_deadtree.webp', 'leaves_normaltree_c.webp', 'leaves_cerejeira.webp', 'leaf_pine_c.webp', 'leaves_twistedtree_c.webp', 'leaves.webp', 'flowers.webp', 'mushrooms.webp', 'rocks_diffuse.webp',
 ] as const
 export type ModelName = (typeof MODELS)[number]
@@ -22,6 +22,19 @@ type Gltf = { scene: THREE.Group; animations: THREE.AnimationClip[] }
 
 const models = new Map<ModelName, Gltf>()
 const textures = new Map<TextureName, THREE.Texture>()
+
+function prepare(map: THREE.Texture, palette: boolean): THREE.Texture {
+  map.colorSpace = THREE.SRGBColorSpace
+  map.flipY = false
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.anisotropy = 4
+  if (palette) {
+    // Paleta de cores chapadas: filtrar misturaria quadradinhos vizinhos.
+    map.magFilter = map.minFilter = THREE.NearestFilter
+    map.generateMipmaps = false
+  }
+  return map
+}
 
 /** Carrega tudo; numa nova tentativa, busca só o que faltou. */
 export async function loadAssets(progress: (done: number, total: number) => void): Promise<void> {
@@ -37,16 +50,7 @@ export async function loadAssets(progress: (done: number, total: number) => void
     }),
     ...TEXTURES.filter((name) => !textures.has(name)).map(async (name) => {
       const map = await image.loadAsync(`${base}textures/${name}`)
-      map.colorSpace = THREE.SRGBColorSpace
-      map.flipY = false
-      map.wrapS = map.wrapT = THREE.RepeatWrapping
-      map.anisotropy = 4
-      if (name.startsWith('paleta')) {
-        // Paleta de cores chapadas: filtrar misturaria quadradinhos vizinhos.
-        map.magFilter = map.minFilter = THREE.NearestFilter
-        map.generateMipmaps = false
-      }
-      textures.set(name, map)
+      textures.set(name, prepare(map, name.startsWith('paleta')))
       tick()
     }),
   ])
@@ -69,8 +73,8 @@ export function parts(name: ModelName): { material: string; geometry: THREE.Buff
 }
 
 const outline = outlineMaterial(0.012)
-/** Cópia do modelo com material toon e contorno, dividindo geometria com as outras cópias. */
-export function instantiate(name: ModelName, materialFor: (name: string) => THREE.Material): THREE.Group {
+/** Cópia do modelo com material toon e contorno, dividindo geometria com as outras cópias. Parte sem material sai da cópia. */
+export function instantiate(name: ModelName, materialFor: (name: string) => THREE.Material | undefined): THREE.Group {
   const copy = clone(models.get(name)!.scene) as THREE.Group
   const meshes: THREE.Mesh[] = []
   copy.traverse((node) => {
@@ -78,7 +82,12 @@ export function instantiate(name: ModelName, materialFor: (name: string) => THRE
   })
   for (const mesh of meshes) {
     if (!mesh.geometry.attributes.aSmooth) mesh.geometry.setAttribute('aSmooth', smoothNormals(mesh.geometry))
-    mesh.material = materialFor((mesh.material as THREE.Material).name)
+    const material = materialFor((mesh.material as THREE.Material).name)
+    if (!material) {
+      mesh.removeFromParent()
+      continue
+    }
+    mesh.material = material
     mesh.castShadow = true
     mesh.frustumCulled = false
     const shell = mesh.clone()
@@ -94,6 +103,24 @@ const skins = new Map<TextureName, THREE.Material>()
 export function skin(name: TextureName): THREE.Material {
   if (!skins.has(name)) skins.set(name, toon({ map: texture(name), rim: 0.3 }))
   return skins.get(name)!
+}
+
+const dyes = new Map<string, THREE.Material>()
+/** Material com os pixels RGBA de uma textura retocados por `paint`; `key` identifica o resultado para reaproveitar. */
+export function dyed(name: TextureName, key: string, paint: (rgba: Uint8ClampedArray) => void): THREE.Material {
+  const id = `${name} ${key}`
+  if (!dyes.has(id)) {
+    const image = texture(name).image as HTMLImageElement
+    const canvas = document.createElement('canvas')
+    ;[canvas.width, canvas.height] = [image.width, image.height]
+    const g = canvas.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(image, 0, 0)
+    const pixels = g.getImageData(0, 0, canvas.width, canvas.height)
+    paint(pixels.data)
+    g.putImageData(pixels, 0, 0)
+    dyes.set(id, toon({ map: prepare(new THREE.CanvasTexture(canvas), name.startsWith('paleta')), rim: 0.3 }))
+  }
+  return dyes.get(id)!
 }
 
 /** Criatura com esqueleto e clipes prontos. */

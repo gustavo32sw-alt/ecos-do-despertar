@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { blocked } from '../world/colliders.ts'
-import { clamp, height } from '../world/layout.ts'
+import { ceiling, clamp, height } from '../world/layout.ts'
 import { uFocus } from '../world/nature.ts'
 import type { Input } from './input.ts'
 import { settings } from './settings.ts'
@@ -12,6 +12,8 @@ export class OrbitCamera {
   private distance = 5.2
   private target = new THREE.Vector3()
   private shake = 0
+  /** Contra algo muito maior que o jogador, a câmera recua e sobe para caber no quadro. */
+  wide = false
   readonly camera: THREE.PerspectiveCamera
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera
@@ -32,14 +34,15 @@ export class OrbitCamera {
     const ease = 1 - Math.exp(-14 * dt)
     this.target.x += (follow.x - this.target.x) * ease
     this.target.z += (follow.z - this.target.z) * ease
-    this.target.y += (follow.y + 1.45 - this.target.y) * ease
+    this.target.y += (follow.y + (this.wide ? 2.3 : 1.45) - this.target.y) * (this.wide ? ease * 0.3 : ease)
 
     const back = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch))
-    let free = this.wanted
-    for (let d = 0.4; d <= this.wanted; d += 0.2) {
+    const wanted = this.wide ? Math.max(this.wanted, 7.8) : this.wanted
+    let free = wanted
+    for (let d = 0.4; d <= wanted; d += 0.2) {
       const [x, y, z] = [this.target.x + back.x * d, this.target.y + back.y * d, this.target.z + back.z * d]
       const ground = height(x, z)
-      if (y < ground + 0.3 || blocked(x, y, z, ground)) {
+      if (y < ground + 0.3 || y > ceiling(x, z) - 0.3 || blocked(x, y, z, ground)) {
         free = Math.max(0.6, d - 0.3)
         break
       }

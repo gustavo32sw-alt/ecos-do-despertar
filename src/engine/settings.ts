@@ -2,13 +2,13 @@ export const ACTIONS = {
   forward: ['Avançar', 'KeyW'], back: ['Recuar', 'KeyS'], left: ['Esquerda', 'KeyA'], right: ['Direita', 'KeyD'],
   sprint: ['Correr', 'ShiftLeft'], walk: ['Andar (alternar)', 'KeyC'], dodge: ['Esquivar', 'Space'],
   attack: ['Ataque leve', 'Mouse0'], heavy: ['Ataque pesado', 'KeyQ'], block: ['Defender', 'Mouse2'],
-  essence: ['Essência: Centelha', 'KeyF'], interact: ['Interagir', 'KeyE'], menu: ['Menu', 'Tab'],
+  essence: ['Skill de Essência', 'KeyF'], interact: ['Interagir', 'KeyE'], menu: ['Menu', 'Tab'],
 } as const
 export type Action = keyof typeof ACTIONS
 
 const defaults = {
   keys: Object.fromEntries(Object.entries(ACTIONS).map(([id, [, code]]) => [id, code])) as Record<Action, string>,
-  sensitivity: 1, sfx: 0.7, ambience: 0.5, text: 1, quality: 1.5, calm: false,
+  sensitivity: 1, sfx: 0.7, ambience: 0.5, text: 1, visualVersion: 1, quality: 240, calm: false,
 }
 export type Settings = typeof defaults
 const KEY = 'ecos-do-despertar-ajustes'
@@ -16,7 +16,7 @@ const KEY = 'ecos-do-despertar-ajustes'
 function read(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
-    return { ...defaults, ...saved, keys: { ...defaults.keys, ...saved.keys } }
+    return { ...defaults, ...saved, visualVersion: 1, quality: saved.visualVersion === 1 ? (saved.quality ?? 240) : 240, keys: { ...defaults.keys, ...saved.keys } }
   } catch {
     return { ...defaults, keys: { ...defaults.keys } }
   }

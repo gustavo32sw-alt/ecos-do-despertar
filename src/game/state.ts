@@ -1,19 +1,23 @@
+import { BODIES, CLASSES, ESSENCES, HAIRS, SIZE, SKINS, defaultLook, raceOf, stylesFor, type Choice, type ClassId, type EssenceId } from '../data/creation.ts'
 import { ITEMS, type ItemId } from '../data/items.ts'
-import { QUEST_ORDER, type QuestId } from '../data/quests.ts'
+import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Quest, type QuestId } from '../data/quests.ts'
+import { RECIPES, RINGS, RUNES, WEAPONS, type Recipe, type RecipeId, type RingId, type RuneId, type Weapon, type WeaponId } from '../data/recipes.ts'
+import { GLADE, type Point } from '../world/layout.ts'
 
 export type QuestStatus = 'Locked' | 'Available' | 'Active' | 'ReadyToTurnIn' | 'Completed'
 const STATUSES: QuestStatus[] = ['Locked', 'Available', 'Active', 'ReadyToTurnIn', 'Completed']
 export type QuestState = { status: QuestStatus; progress: Record<string, number>; turnIn?: string }
 
+export type Camp = Point & { yaw: number }
 export const SAVE_VERSION = 1
-/** Corpos jogáveis; mudam só a aparência. */
-export const BODIES = ['viajante', 'viajante_f', 'goblin'] as const
-export type BodyId = (typeof BODIES)[number]
-export type GameState = {
+export type GameState = Choice & {
   version: number
   name: string
-  body: BodyId
-  essence: 'flame'
+  weapon: WeaponId
+  rune: RuneId | null
+  ring: RingId | null
+  /** Acampamento montado; enquanto existe, o kit não está na mochila. */
+  camp: Camp | null
   level: number
   xp: number
   hp: number
@@ -25,13 +29,14 @@ export type GameState = {
 }
 
 export const START = { x: 0, z: 88 }
-export const maxHp = (level: number) => 100 + (level - 1) * 12
+export const maxHp = (state: Pick<GameState, 'level' | 'class'>) => Math.round((100 + (state.level - 1) * 12) * CLASSES[state.class].hp)
 export const xpToNext = (level: number) => 50 + level * 30
 
-export function newGame(name: string, body: BodyId = 'viajante'): GameState {
-  const quests = Object.fromEntries(QUEST_ORDER.map((id) => [id, { status: 'Locked', progress: {} }])) as unknown as GameState['quests']
+export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
+  const quests = Object.fromEntries(ALL_QUESTS.map((id) => [id, { status: 'Locked', progress: {} }])) as unknown as GameState['quests']
   quests.Q01.status = 'Active'
-  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || 'Viajante', body, essence: 'flame', level: 1, xp: 0, hp: maxHp(1), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
+  const { body = 'viajante', class: role = 'espadachim' } = choice
+  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || 'Viajante', body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
 }
 
 /** Soma experiência e devolve quantos níveis subiu. */
@@ -39,7 +44,7 @@ export function gainXp(state: GameState, amount: number): number {
   const before = state.level
   state.xp += amount
   while (state.xp >= xpToNext(state.level)) state.xp -= xpToNext(state.level++)
-  if (state.level > before) state.hp = maxHp(state.level)
+  if (state.level > before) state.hp = maxHp(state)
   return state.level - before
 }
 
@@ -54,6 +59,47 @@ export function removeItem(state: GameState, item: ItemId, amount: number): bool
   return true
 }
 
+export const owns = (state: GameState, id: WeaponId): boolean => {
+  const { item }: Weapon = WEAPONS[id]
+  return !item || count(state, item) > 0
+}
+export const offered = (state: GameState, { quest }: Recipe): boolean => !quest || state.quests[quest].status === 'Active'
+/** Peça única que o jogador já tem; o kit montado também conta. */
+export const had = (state: GameState, { once, gives }: Recipe): boolean => !!once && !!gives && (count(state, gives) > 0 || (gives === 'camp_kit' && !!state.camp))
+export function canCraft(state: GameState, id: RecipeId): boolean {
+  const recipe: Recipe = RECIPES[id]
+  const { needs, price = 0 } = recipe
+  return offered(state, recipe) && !had(state, recipe) && state.gold >= price && Object.entries(needs).every(([item, amount]) => count(state, item as ItemId) >= amount)
+}
+/** Gasta os materiais e entrega o resultado; sem material suficiente, nada muda. */
+export function craft(state: GameState, id: RecipeId): boolean {
+  if (!canCraft(state, id)) return false
+  const { needs, gives, gold = 0, price = 0, amount: made = 1 }: Recipe = RECIPES[id]
+  for (const [item, amount] of Object.entries(needs)) removeItem(state, item as ItemId, amount)
+  if (gives) addItem(state, gives, made)
+  state.gold += gold - price
+  return true
+}
+
+export const canRune = (state: GameState, id: RuneId): boolean => count(state, RUNES[id].item) > 0 && count(state, 'rune_socket') > 0
+export const canRing = (state: GameState, id: RingId): boolean => count(state, RINGS[id].item) > 0
+
+/** Raio do conjunto montado: tenda, cordas e fogueira. */
+export const CAMP_RADIUS = 2.9
+/** O acampamento inteiro cabe dentro das cinco pedras? */
+export const campFits = ({ x, z }: Point): boolean => Math.hypot(x - GLADE.x, z - GLADE.z) + CAMP_RADIUS <= GLADE.r - 0.3
+export function pitchCamp(state: GameState, camp: Camp): boolean {
+  if (state.camp || !campFits(camp) || !removeItem(state, 'camp_kit', 1)) return false
+  state.camp = camp
+  return true
+}
+export function packCamp(state: GameState): boolean {
+  if (!state.camp) return false
+  state.camp = null
+  addItem(state, 'camp_kit')
+  return true
+}
+
 const number = (value: unknown, fallback: number, min = 0, max = 1e9) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
@@ -64,14 +110,36 @@ export function parseSave(text: string): GameState {
   const data = record(raw)
   if (typeof data.version !== 'number') throw new Error('Save sem versão')
   if (data.version > SAVE_VERSION) throw new Error('Save de uma versão mais nova do jogo')
-  const state = newGame(typeof data.name === 'string' ? data.name : '', BODIES.find((id) => id === data.body))
+  const state = newGame(typeof data.name === 'string' ? data.name : '', { body: BODIES.find((id) => id === data.body) ?? 'viajante' })
+  // Nos humanos o corpo já diz o gênero; o goblin tem um corpo só para os dois.
+  if (state.body === 'goblin' && data.gender === 'f') state.gender = 'f'
+  state.class = (Object.keys(CLASSES) as ClassId[]).find((id) => id === data.class) ?? state.class
+  state.essence = (Object.keys(ESSENCES) as EssenceId[]).find((id) => id === data.essence) ?? state.essence
+  const look = record(data.look)
+  state.look.size = number(look.size, 1, SIZE.min, SIZE.max)
+  state.look.skin = Math.floor(number(look.skin, 0, 0, SKINS[raceOf(state.body)].length - 1))
+  state.look.style = stylesFor(state.body).find((id) => id === look.style) ?? state.look.style
+  state.look.hair = Math.floor(number(look.hair, state.look.hair, 0, HAIRS.length - 1))
   state.level = Math.floor(number(data.level, 1, 1, 99))
   state.xp = number(data.xp, 0)
-  state.hp = number(data.hp, maxHp(state.level), 1, maxHp(state.level))
+  state.hp = number(data.hp, maxHp(state), 1, maxHp(state))
   state.gold = Math.floor(number(data.gold, 0))
   for (const [id, amount] of Object.entries(record(data.items))) if (id in ITEMS && number(amount, 0) >= 1) state.items[id as ItemId] = Math.floor(number(amount, 0))
+  const weapon = (Object.keys(WEAPONS) as WeaponId[]).find((id) => id === data.weapon)
+  if (weapon && owns(state, weapon)) state.weapon = weapon
+  const rune = (Object.keys(RUNES) as RuneId[]).find((id) => id === data.rune)
+  if (rune && canRune(state, rune)) state.rune = rune
+  const ring = (Object.keys(RINGS) as RingId[]).find((id) => id === data.ring)
+  if (ring && canRing(state, ring)) state.ring = ring
+  if (data.camp) {
+    const { x, z, yaw } = record(data.camp)
+    const camp = { x: number(x, NaN, -1e3), z: number(z, NaN, -1e3), yaw: number(yaw, 0, -1e3) }
+    // Clareira mudou de lugar ou dado ruim: o kit volta para a mochila em vez de sumir.
+    if (campFits(camp)) state.camp = camp
+    else if (!count(state, 'camp_kit')) addItem(state, 'camp_kit')
+  }
   const quests = record(data.quests)
-  for (const id of QUEST_ORDER) {
+  for (const id of ALL_QUESTS) {
     const quest = record(quests[id])
     if (STATUSES.includes(quest.status as QuestStatus)) state.quests[id].status = quest.status as QuestStatus
     for (const [key, value] of Object.entries(record(quest.progress))) state.quests[id].progress[key] = number(value, 0)
@@ -83,6 +151,10 @@ export function parseSave(text: string): GameState {
   QUEST_ORDER.forEach((id, i) => {
     if (state.quests[id].status === 'Locked' && (i === 0 || state.quests[QUEST_ORDER[i - 1]].status === 'Completed')) state.quests[id].status = 'Active'
   })
+  for (const id of ALL_QUESTS) {
+    const { after }: Quest = QUESTS[id]
+    if (after && state.quests[id].status === 'Locked' && state.quests[after as QuestId].status === 'Completed') state.quests[id].status = 'Available'
+  }
   if (Array.isArray(data.discovered)) state.discovered = data.discovered.filter((id): id is string => typeof id === 'string')
   const position = record(data.position)
   state.position = { x: number(position.x, START.x, -1e3, 1e3), z: number(position.z, START.z, -1e3, 1e3) }

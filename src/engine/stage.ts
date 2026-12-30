@@ -4,6 +4,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { HORIZON, SUN } from '../world/ground.ts'
+import { markCrispActors, SceneryPixelsPass } from './scenery-pixels.ts'
 
 const SHADOW_REACH = 38
 
@@ -12,10 +13,12 @@ export function createStage(canvas: HTMLCanvasElement) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(HORIZON, 70, 430)
+  const fog = (scene.fog = new THREE.Fog(HORIZON, 70, 430))
   const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 1200)
+  camera.layers.enable(1)
 
-  scene.add(new THREE.HemisphereLight(0xd6ecff, 0x8f86b8, 1.55))
+  const sky = new THREE.HemisphereLight(0xd6ecff, 0x8f86b8, 1.55)
+  scene.add(sky)
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.35)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
@@ -24,21 +27,29 @@ export function createStage(canvas: HTMLCanvasElement) {
   sun.shadow.normalBias = 0.05
   scene.add(sun, sun.target)
 
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 })
+  target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType)
   const composer = new EffectComposer(renderer, target)
   composer.addPass(new RenderPass(scene, camera))
+  const sceneryPixels = new SceneryPixelsPass(scene, camera)
+  composer.addPass(sceneryPixels)
   // Limiar acima de 1: só cristais, chamas e lanternas brilham; reboco claro não estoura.
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.5, 1.05)
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  let quality = 1.5
+  let quality = 240
   function resize(): void {
-    const ratio = Math.min(devicePixelRatio, quality)
+    const pixel = quality === 240
+    const ratio = Math.min(devicePixelRatio, pixel ? 1.5 : quality)
+    const h = innerHeight
+    const w = innerWidth
+    canvas.style.imageRendering = 'auto'
+    sceneryPixels.enabled = pixel
     renderer.setPixelRatio(ratio)
-    renderer.setSize(innerWidth, innerHeight, false)
+    renderer.setSize(w, h, false)
     composer.setPixelRatio(ratio)
-    composer.setSize(innerWidth, innerHeight)
+    composer.setSize(w, h)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
   }
@@ -51,11 +62,23 @@ export function createStage(canvas: HTMLCanvasElement) {
       quality = value
       resize()
     },
+    /** Luz do dia ou penumbra da mina. */
+    setCave(cave: boolean) {
+      fog.color.set(cave ? 0x1c1a2e : HORIZON)
+      ;[fog.near, fog.far] = cave ? [12, 62] : [70, 430]
+      sky.color.set(cave ? 0x8f93d8 : 0xd6ecff)
+      sky.groundColor.set(cave ? 0x5a4a5e : 0x8f86b8)
+      sky.intensity = cave ? 1.05 : 1.55
+      sun.color.set(cave ? 0xaab4ff : 0xfff0d0)
+      sun.intensity = cave ? 0.55 : 2.35
+      renderer.setClearColor(cave ? 0x1c1a2e : 0x000000)
+    },
     /** A sombra acompanha o foco em passos de textura, para as bordas não tremerem. */
     render(focus: THREE.Vector3) {
       const snap = (SHADOW_REACH * 2) / 2048
       sun.target.position.set(Math.round(focus.x / snap) * snap, focus.y, Math.round(focus.z / snap) * snap)
       sun.position.copy(SUN).multiplyScalar(70).add(sun.target.position)
+      markCrispActors(scene)
       composer.render()
     },
   }

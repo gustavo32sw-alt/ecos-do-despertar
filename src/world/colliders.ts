@@ -7,8 +7,12 @@ const circles: Circle[] = []
 const boxes: Box[] = []
 
 export const addCircle = (x: number, z: number, r: number) => circles.push({ x, z, r })
-export const addBox = (x: number, z: number, w: number, d: number, angle = 0, height = 4) =>
-  boxes.push({ x, z, hw: w / 2, hd: d / 2, angle, height })
+/** Devolve como retirar a caixa, para as barreiras que a história abre. */
+export function addBox(x: number, z: number, w: number, d: number, angle = 0, height = 4): () => void {
+  const box = { x, z, hw: w / 2, hd: d / 2, angle, height }
+  boxes.push(box)
+  return () => void boxes.splice(boxes.indexOf(box), 1)
+}
 
 const toLocal = (box: Box, x: number, z: number): [number, number] => {
   const [cos, sin] = [Math.cos(box.angle), Math.sin(box.angle)]
@@ -48,6 +52,11 @@ export function resolve(position: Point, radius: number): void {
     position.z -= (gz / length) * edge
   }
 }
+
+/** Um círculo deste raio cabe aqui sem encostar em nada? */
+export const free = (x: number, z: number, r: number): boolean =>
+  !circles.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + r) &&
+  !boxes.some((box) => { const [lx, lz] = toLocal(box, x, z); return Math.hypot(Math.max(0, Math.abs(lx) - box.hw), Math.max(0, Math.abs(lz) - box.hd)) < r })
 
 /** Há uma construção neste ponto? Usado pela câmera e pela linha de visão das interações. */
 export function blocked(x: number, y: number, z: number, ground: number, margin = 0.25): boolean {
