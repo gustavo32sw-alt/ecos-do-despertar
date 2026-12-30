@@ -36,6 +36,7 @@ export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
   const quests = Object.fromEntries(ALL_QUESTS.map((id) => [id, { status: 'Locked', progress: {} }])) as unknown as GameState['quests']
   quests.Q01.status = 'Active'
   const { body = 'viajante', class: role = 'espadachim' } = choice
+  for (const id of ALL_QUESTS) if ((QUESTS[id] as Quest).classes?.includes(role)) quests[id].status = 'Active'
   return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || 'Viajante', body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
 }
 
@@ -156,6 +157,8 @@ export function parseSave(text: string): GameState {
     const { after }: Quest = QUESTS[id]
     if (after && state.quests[id].status === 'Locked' && state.quests[after as QuestId].status === 'Completed') state.quests[id].status = 'Available'
   }
+  // Save de antes da missão de classe: quem já passou da chegada não volta ao prólogo.
+  for (const id of ALL_QUESTS) if (!(id in quests) && (QUESTS[id] as Quest).classes?.includes(state.class)) state.quests[id].status = state.quests.Q01.status === 'Completed' ? 'Completed' : 'Active'
   if (Array.isArray(data.discovered)) state.discovered = data.discovered.filter((id): id is string => typeof id === 'string')
   const position = record(data.position)
   state.position = { x: number(position.x, START.x, -1e3, 1e3), z: number(position.z, START.z, -1e3, 1e3) }

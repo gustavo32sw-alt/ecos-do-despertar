@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { CREATURES } from '../data/creatures.ts'
 import { ITEMS, type ItemId } from '../data/items.ts'
-import { ALL_QUESTS, QUESTS, type Quest } from '../data/quests.ts'
+import { ALL_QUESTS, QUESTS, inChapter, type Quest } from '../data/quests.ts'
 import { RECIPES, RINGS, RUNES, WEAPONS, type Charm, type Recipe, type RecipeId, type RingId, type RuneId, type WeaponId } from '../data/recipes.ts'
 import { ACTIONS, keyName, resetKeys, settings, type Action } from '../engine/settings.ts'
 import { ESSENCE_COOLDOWN, type Player } from '../entities/player.ts'
@@ -347,7 +347,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
         )
       }
       const more = extra.flatMap(({ other, steps }) => [
-        h('div', 'q-subhead', diamond('solid'), `Opcional: ${QUESTS[other].title}`),
+        h('div', 'q-subhead', diamond('solid'), `${(QUESTS[other] as Quest).classes ? 'Classe' : 'Opcional'}: ${QUESTS[other].title}`),
         ...steps.map(makeLine),
       ])
       if (!id) {
@@ -1180,7 +1180,8 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
         if (status === 'Locked' || status === 'Available') continue
         const done = status === 'Completed'
         const q = QUESTS[id] as Quest
-        const isOpt = Boolean(q.after)
+        const isOpt = !inChapter(q)
+        const kind = q.classes ? 'Classe' : 'Opcional'
         cards.push(
           h(
             'article',
@@ -1188,8 +1189,8 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
             h(
               'div',
               'quest-card-head',
-              h('h3', '', `${isOpt ? 'Opcional · ' : ''}${q.title}`),
-              h('span', `badge ${done ? 'done' : isOpt ? 'opt' : 'now'}`, done ? 'Concluída' : isOpt ? 'Opcional' : 'Em curso'),
+              h('h3', '', `${isOpt ? `${kind} · ` : ''}${q.title}`),
+              h('span', `badge ${done ? 'done' : isOpt ? 'opt' : 'now'}`, done ? 'Concluída' : isOpt ? kind : 'Em curso'),
             ),
             h('p', '', done ? q.done : q.summary),
             ...(done

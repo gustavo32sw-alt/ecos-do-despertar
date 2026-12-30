@@ -1,5 +1,5 @@
 import { NPCS, type NpcId } from '../data/dialogue.ts'
-import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Objective, type Quest, type QuestId, type Route } from '../data/quests.ts'
+import { ALL_QUESTS, QUESTS, QUEST_ORDER, inChapter, type Objective, type Quest, type QuestId, type Route } from '../data/quests.ts'
 import { count, gainXp, removeItem, type GameState } from './state.ts'
 
 export type QuestNews = { type: 'progress' | 'ready' | 'completed' | 'started'; quest: QuestId; text: string; levels?: number }
@@ -8,8 +8,8 @@ const quest = (id: QuestId): Quest => QUESTS[id]
 const isDone = (state: GameState, id: QuestId, o: Objective) => (state.quests[id].progress[o.id] ?? 0) >= o.count
 export const current = (state: GameState): QuestId | undefined =>
   QUEST_ORDER.find((id) => state.quests[id].status === 'Active' || state.quests[id].status === 'ReadyToTurnIn')
-/** Quests opcionais em andamento, fora da ordem do capítulo. */
-export const side = (state: GameState): QuestId[] => ALL_QUESTS.filter((id) => quest(id).after && state.quests[id].status === 'Active')
+/** Opcionais e missões de classe em andamento, fora da ordem do capítulo. */
+export const side = (state: GameState): QuestId[] => ALL_QUESTS.filter((id) => !inChapter(quest(id)) && (state.quests[id].status === 'Active' || state.quests[id].status === 'ReadyToTurnIn'))
 
 /** Aplica um evento de gameplay. Eventos que nenhuma quest ativa espera são ignorados. */
 export function emit(state: GameState, event: string): QuestNews[] {
@@ -45,7 +45,7 @@ function complete(state: GameState, id: QuestId): QuestNews[] {
   state.gold += quest(id).reward.gold
   const news: QuestNews[] = [{ type: 'completed', quest: id, text: quest(id).done, levels: gainXp(state, quest(id).reward.xp) }]
   for (const other of ALL_QUESTS) if (quest(other).after === id && state.quests[other].status === 'Locked') state.quests[other].status = 'Available'
-  const next = quest(id).after ? undefined : QUEST_ORDER[QUEST_ORDER.indexOf(id) + 1]
+  const next = !inChapter(quest(id)) ? undefined : QUEST_ORDER[QUEST_ORDER.indexOf(id) + 1]
   if (next && state.quests[next].status === 'Locked') {
     state.quests[next].status = 'Active'
     news.push({ type: 'started', quest: next, text: quest(next).title })
@@ -98,9 +98,11 @@ export function ways(state: GameState): { mine: boolean; deep: boolean; passage:
 
 /** Entrega disponível agora com este NPC, se houver. */
 export function delivery(state: GameState, npc: string): Objective | undefined {
-  const id = current(state)
-  if (!id || state.quests[id].status !== 'Active') return undefined
-  return quest(id).routes.flatMap((r: Route) => r.objectives).find((o) => o.needs?.to === npc && count(state, o.needs.item) >= o.needs.count)
+  const main = current(state)
+  return [...(main ? [main] : []), ...side(state)]
+    .filter((id) => state.quests[id].status === 'Active')
+    .flatMap((id) => quest(id).routes.flatMap((r: Route) => r.objectives.filter((o) => !isDone(state, id, o))))
+    .find((o) => o.needs?.to === npc && count(state, o.needs.item) >= o.needs.count)
 }
 export function deliver(state: GameState, objective: Objective): QuestNews[] {
   if (!objective.needs || !removeItem(state, objective.needs.item, objective.needs.count)) return []

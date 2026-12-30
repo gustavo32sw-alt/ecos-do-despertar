@@ -1,3 +1,4 @@
+import type { ClassId } from './creation.ts'
 import type { NpcId } from './dialogue.ts'
 import type { ItemId } from './items.ts'
 
@@ -16,7 +17,9 @@ export type Objective = {
 export type Route = { name?: string; objectives: Objective[]; turnIn?: NpcId; ordered?: boolean }
 export type Quest = { title: string; summary: string; routes: Route[]; reward: { gold: number; xp: number }; done: string; consumes?: ItemId[]
   /** Opcional: fica disponível depois desta quest e começa quando este evento acontece. Não entra na ordem do capítulo. */
-  after?: string; starts?: string }
+  after?: string; starts?: string
+  /** Missão de classe: só estas a recebem, desde o começo, ao lado do capítulo. */
+  classes?: readonly ClassId[] }
 
 /** Cada quest conclui quando UMA rota inteira é cumprida: é assim que profissão e combate se equivalem. */
 export const QUESTS = {
@@ -141,4 +144,6 @@ export const QUESTS = {
 } satisfies Record<string, Quest>
 export type QuestId = keyof typeof QUESTS
 export const ALL_QUESTS = Object.keys(QUESTS) as QuestId[]
-export const QUEST_ORDER = ALL_QUESTS.filter((id) => !(QUESTS[id] as Quest).after)
+/** O capítulo anda em fila; opcionais e missões de classe correm ao lado. */
+export const inChapter = (q: Quest): boolean => !q.after && !q.classes
+export const QUEST_ORDER = ALL_QUESTS.filter((id) => inChapter(QUESTS[id]))
