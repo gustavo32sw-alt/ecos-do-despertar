@@ -15,9 +15,7 @@ export type Phase = 1 | 2 | 3
 
 const HOME = RUINS.arena
 const RADIUS = 1.7
-/** Os punhos tocam o chão aos 1,2 s do clipe de ataque. */
 const CLIP_HIT = 1.2
-/** Números de protótipo, para balancear. */
 export const BOSS = { name: 'Tharok, o guardião esquecido', hp: 1100, crystal: 55, walk: 2.4, run: 4.6 }
 const ATTACKS: Record<Attack, { windup: number; recover: number; damage: number }> = {
   slam: { windup: 1.15, recover: 1.5, damage: 26 },
@@ -27,7 +25,6 @@ const ATTACKS: Record<Attack, { windup: number; recover: number; damage: number 
 const SLAM = { length: 7.5, width: 4 }
 const QUAKE = 6.2
 const HAVEN = 2.8
-/** A runa não cai dele: fica no baú da câmara, ao alcance das duas rotas. */
 const LOOT: { item: ItemId; chance: number }[] = [{ item: 'guardian_heartwood', chance: 1 }]
 
 type Crystal = Target & { hp: number; mesh: THREE.Mesh; beam: THREE.Mesh }
@@ -36,7 +33,6 @@ export type BossHooks = {
   damaged: (at: THREE.Vector3, amount: number, strong: boolean) => void
   say: (title: string, text: string) => void
   shielded: (at: THREE.Vector3) => void
-  /** Chamado uma única vez: daqui em diante o guardião descansa. */
   defeated: (drops: ItemId[]) => void
 }
 
@@ -59,6 +55,7 @@ export class Tharok implements Target {
   private count = 0
   private clip = 0
   private rooted = 0
+  private marked = 0
   private havens: Point[] = []
   private cancels: (() => void)[] = []
   private skin!: THREE.Material
@@ -74,14 +71,12 @@ export class Tharok implements Target {
       if ((node.material as THREE.Material).side === THREE.BackSide) this.shells.push(node)
       else this.skin = node.material as THREE.Material
     })
-    // Sempre no passe transparente: assim ele esmaece sem recompilar o material no meio da luta.
     this.skin.transparent = true
   }
 
   get alive(): boolean {
     return !['sleep', 'wake', 'return', 'rest'].includes(this.mode)
   }
-  /** Em luta: enquanto for verdade, a posição do jogador não é salva. */
   get engaged(): boolean {
     return this.alive || this.mode === 'wake'
   }
@@ -92,7 +87,6 @@ export class Tharok implements Target {
     return this.engaged ? [this, ...this.crystals] : []
   }
 
-  /** A história já resolveu o guardião: vencido fica tombado, contido fica dormindo. */
   settle(defeated: boolean): void {
     this.calmDown()
     this.mode = defeated ? 'rest' : 'sleep'
@@ -108,7 +102,7 @@ export class Tharok implements Target {
     this.quiet()
     for (const c of this.crystals) this.remove(c)
     this.crystals = []
-    ;[this.hp, this.phase, this.count, this.speed] = [BOSS.hp, 1, 0, 0]
+    ;[this.hp, this.phase, this.count, this.speed, this.marked] = [BOSS.hp, 1, 0, 0, 0]
   }
   private quiet(): void {
     this.cancels.forEach((cancel) => cancel())
@@ -138,12 +132,22 @@ export class Tharok implements Target {
         this.hooks.effects.burst(at, 0x7dffb0, 6, { bright: 1.5 })
       } else {
         hits++
-        if (strike.root) {
-          this.rooted = 2
-          this.hooks.effects.roots(this.position, RADIUS * 1.1, 2)
+        let damage = strike.damage
+        if (strike.firstHitCrit && !strike.firstHitCrit.has(this)) {
+          strike.firstHitCrit.add(this)
+          damage = Math.round(damage * 1.8)
         }
-        this.hp -= strike.damage
-        this.hooks.damaged(at, strike.damage, strike.heavy || strike.flame)
+        if (this.marked > 0) damage = Math.round(damage * (strike.markedBonus ?? 1.25))
+        if (strike.markSec) this.marked = Math.max(this.marked, strike.markSec)
+        if (strike.highHpMult && this.hp / BOSS.hp >= strike.highHpMult.threshold) damage = Math.round(damage * strike.highHpMult.mult)
+        if (strike.lowHpMult && this.hp / BOSS.hp <= strike.lowHpMult.threshold) damage = Math.round(damage * strike.lowHpMult.mult)
+        if (strike.root) {
+          const dur = Math.min(2.5, strike.rootSec ?? 2)
+          this.rooted = Math.max(this.rooted, dur)
+          this.hooks.effects.roots(this.position, RADIUS * 1.1, dur)
+        }
+        this.hp -= damage
+        this.hooks.damaged(at, damage, strike.heavy || strike.flame)
         this.hooks.effects.burst(at, strike.flame ? 0xff8a3a : 0xc9a06a, strike.flame ? 18 : 10, { bright: 1.4 })
         this.turnPhase()
       }
@@ -216,7 +220,6 @@ export class Tharok implements Target {
       this.cancels = [effects.telegraph('line', here, angle, SLAM, windup)]
     } else if (this.attack === 'quake') this.cancels = [effects.telegraph('circle', here, 0, { length: QUAKE, width: 0 }, windup)]
     else {
-      // Uma zona segura ao alcance do jogador e outra do lado oposto.
       const rnd = random((Math.random() * 1e6) | 0)
       const from = Math.atan2(player.position.z - HOME.z, player.position.x - HOME.x) + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.3)
       this.havens = [from, from + Math.PI].map((a) => ({ x: HOME.x + Math.cos(a) * 11, z: HOME.z + Math.sin(a) * 11 }))
@@ -250,7 +253,6 @@ export class Tharok implements Target {
     this.enter(result === 'parried' && this.attack === 'slam' ? 'stunned' : 'recover')
   }
 
-  /** Entre a câmera e o jogador ele taparia tudo: fica translúcido. */
   see(eye: THREE.Vector3, player: Point, dt: number): void {
     const hides = segmentDistance(this.position.x, this.position.z, eye, player) < RADIUS + 0.2
     this.skin.opacity += ((hides ? 0.22 : 1) - this.skin.opacity) * (1 - Math.exp(-10 * dt))
@@ -261,6 +263,7 @@ export class Tharok implements Target {
   update(dt: number, player: Player, awake: boolean): void {
     this.clock += dt
     this.rooted -= dt
+    this.marked = Math.max(0, this.marked - dt)
     const [dx, dz] = [player.position.x - this.position.x, player.position.z - this.position.z]
     const distance = Math.hypot(dx, dz)
     const angle = Math.atan2(dx, dz)
@@ -274,7 +277,6 @@ export class Tharok implements Target {
       this.position.z += Math.cos(this.yaw) * this.speed * dt
     }
 
-    // Cair ou sair da arena recomeça a luta do início.
     if (this.engaged && (player.mode === 'dead' ? this.mode !== 'windup' : inside > HOME.r + 2)) {
       this.calmDown()
       this.enter('return')
@@ -295,7 +297,6 @@ export class Tharok implements Target {
         turn(angle, 4)
         if (this.clock > (this.phase === 3 ? 0.35 : 0.7)) this.begin(player, angle, distance - RADIUS)
       }
-      // Quem foge o tempo todo também recebe a explosão da fase 3.
       if (this.mode === 'chase' && this.clock > 5) this.begin(player, angle, distance - RADIUS)
     } else if (this.mode === 'windup') {
       this.speed = 0
@@ -319,7 +320,6 @@ export class Tharok implements Target {
       this.position.z = HOME.z + ((this.position.z - HOME.z) / out) * (HOME.r - 3.5)
     }
     this.position.y = height(this.position.x, this.position.z)
-    // Corpo sólido: ele é grande demais para ser atravessado.
     for (const { position, radius } of [this, ...this.crystals]) {
       const [px, pz] = [player.position.x - position.x, player.position.z - position.z]
       const gap = Math.hypot(px, pz)
@@ -342,7 +342,6 @@ export class Tharok implements Target {
       this.clip = mode === 'windup' ? Math.min(1, clock / ATTACKS[this.attack].windup) * CLIP_HIT : Math.min(action.getClip().duration, this.clip + dt)
       action.time = this.clip
     } else if (mode === 'stunned') {
-      // Curvado no fim do golpe, arfando: a janela para atacar precisa ser óbvia.
       const action = actor.play('Attack', 0.2)
       action.timeScale = 0
       action.time = 1.4 + Math.sin(clock * 5) * 0.05

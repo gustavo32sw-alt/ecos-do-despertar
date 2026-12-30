@@ -2,19 +2,21 @@ import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, VOWS, BLADES, defa
 import { ITEMS, type ItemId } from '../data/items.ts'
 import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Quest, type QuestId } from '../data/quests.ts'
 import { RECIPES, RINGS, RUNES, WEAPONS, type Recipe, type RecipeId, type RingId, type RuneId, type Weapon, type WeaponId } from '../data/recipes.ts'
-import { GLADE, type Point } from '../world/layout.ts'
+import { GLADE, at, type Point } from '../world/layout.ts'
 
 export type QuestStatus = 'Locked' | 'Available' | 'Active' | 'ReadyToTurnIn' | 'Completed'
 const STATUSES: QuestStatus[] = ['Locked', 'Available', 'Active', 'ReadyToTurnIn', 'Completed']
 export type QuestState = { status: QuestStatus; progress: Record<string, number>; turnIn?: string }
 
 export type Camp = Point & { yaw: number }
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 export type GameState = Choice & {
   version: number
   name: string
   weapon: WeaponId
   rune: RuneId | null
+  /** 2º encaixe de runa (até 1 Pulsante equipada por vez). */
+  rune2: RuneId | null
   ring: RingId | null
   /** Acampamento montado; enquanto existe, o kit não está na mochila. */
   camp: Camp | null
@@ -50,7 +52,7 @@ export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
   quests.Q01.status = 'Active'
   const { body = 'viajante', class: role = 'espadachim' } = choice
   for (const id of ALL_QUESTS) if ((QUESTS[id] as Quest).classes?.includes(role)) quests[id].status = 'Active'
-  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || defaultName(role, choice.gender ?? (body === 'viajante_f' ? 'f' : 'm')), body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, vow: null, blade: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
+  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || defaultName(role, choice.gender ?? (body === 'viajante_f' ? 'f' : 'm')), body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, rune2: null, ring: null, camp: null, vow: null, blade: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
 }
 
 /** Soma experiência e devolve quantos níveis subiu. */
@@ -62,6 +64,11 @@ export function gainXp(state: GameState, amount: number): number {
   return state.level - before
 }
 
+export function addGold(state: GameState, amount: number): number {
+  const gained = Math.max(0, Math.round(amount))
+  state.gold += gained
+  return gained
+}
 export const count = (state: GameState, item: ItemId) => state.items[item] ?? 0
 export function addItem(state: GameState, item: ItemId, amount = 1): void {
   state.items[item] = count(state, item) + amount
@@ -95,7 +102,24 @@ export function craft(state: GameState, id: RecipeId): boolean {
   return true
 }
 
-export const canRune = (state: GameState, id: RuneId): boolean => count(state, RUNES[id].item) > 0 && count(state, 'rune_socket') > 0
+export const activeRunes = (state: GameState): RuneId[] =>
+  [state.rune, state.rune2].filter((id): id is RuneId => !!id)
+
+export const hasRune = (state: GameState, id: RuneId): boolean =>
+  state.rune === id || state.rune2 === id
+
+export const canRune = (state: GameState, id: RuneId): boolean =>
+  count(state, RUNES[id].item) > 0 && count(state, 'rune_socket') > 0
+
+/** Permite até 2 runas diferentes (slot 1 e 2), mas no máximo 1 Pulsante equipada. */
+export function canEquipRune(state: GameState, id: RuneId, slot: 1 | 2): boolean {
+  if (!canRune(state, id)) return false
+  const other = slot === 1 ? state.rune2 : state.rune
+  if (other === id) return false
+  if (other && RUNES[other].grade === 'pulsante' && RUNES[id].grade === 'pulsante') return false
+  return true
+}
+
 export const canRing = (state: GameState, id: RingId): boolean => count(state, RINGS[id].item) > 0
 
 /** Raio do conjunto montado: tenda, cordas e fogueira. */
@@ -144,13 +168,17 @@ export function parseSave(text: string): GameState {
   if (weapon && owns(state, weapon)) state.weapon = weapon
   const rune = (Object.keys(RUNES) as RuneId[]).find((id) => id === data.rune)
   if (rune && canRune(state, rune)) state.rune = rune
+  const rune2 = (Object.keys(RUNES) as RuneId[]).find((id) => id === data.rune2)
+  if (rune2 && canEquipRune(state, rune2, 2)) state.rune2 = rune2
   const ring = (Object.keys(RINGS) as RingId[]).find((id) => id === data.ring)
   if (ring && canRing(state, ring)) state.ring = ring
   if (state.class === 'paladino') state.vow = (Object.keys(VOWS) as VowId[]).find((id) => id === data.vow) ?? null
   if (state.class === 'samurai') state.blade = (Object.keys(BLADES) as BladeId[]).find((id) => id === data.blade) ?? null
+  // Saves do mapa antigo: os pontos vão junto com a região.
+  const moved = (p: Point): Point => ((data.version as number) < 2 ? at(p.x, -p.z) : p)
   if (data.camp) {
     const { x, z, yaw } = record(data.camp)
-    const camp = { x: number(x, NaN, -1e3), z: number(z, NaN, -1e3), yaw: number(yaw, 0, -1e3) }
+    const camp = { ...moved({ x: number(x, NaN, -1e3), z: number(z, NaN, -1e3) }), yaw: number(yaw, 0, -1e3) }
     // Clareira mudou de lugar ou dado ruim: o kit volta para a mochila em vez de sumir.
     if (campFits(camp)) state.camp = camp
     else if (!count(state, 'camp_kit')) addItem(state, 'camp_kit')
@@ -180,7 +208,7 @@ export function parseSave(text: string): GameState {
   if (p2.status === 'ReadyToTurnIn' && !p2.progress.alpha) p2.status = 'Active'
   if (Array.isArray(data.discovered)) state.discovered = data.discovered.filter((id): id is string => typeof id === 'string')
   const position = record(data.position)
-  state.position = { x: number(position.x, START.x, -1e3, 1e3), z: number(position.z, START.z, -1e3, 1e3) }
+  state.position = moved({ x: number(position.x, START.x, -1e3, 1e3), z: number(position.z, START.z, -1e3, 1e3) })
   return state
 }
 

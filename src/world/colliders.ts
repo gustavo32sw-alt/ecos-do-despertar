@@ -3,11 +3,28 @@ import { edgeDistance, height, type Point } from './layout.ts'
 type Circle = Point & { r: number }
 type Box = Point & { hw: number; hd: number; angle: number; height: number; wall: number; top: number }
 
-const circles: Circle[] = []
+/** Círculos num quadriculado: com a mata do mundo aberto são milhares. */
+const grid = new Map<number, Circle[]>()
+const CELL = 8
+let widest = 0
+const cellKey = (i: number, j: number) => i * 4096 + j
+function near(x: number, z: number, reach: number): Circle[] {
+  const span = reach + widest
+  const found: Circle[] = []
+  for (let i = Math.floor((x - span) / CELL); i <= Math.floor((x + span) / CELL); i++)
+    for (let j = Math.floor((z - span) / CELL); j <= Math.floor((z + span) / CELL); j++) found.push(...(grid.get(cellKey(i, j)) ?? []))
+  return found
+}
 const boxes: Box[] = []
 const walls: Box[] = []
 
-export const addCircle = (x: number, z: number, r: number) => circles.push({ x, z, r })
+export function addCircle(x: number, z: number, r: number): void {
+  const key = cellKey(Math.floor(x / CELL), Math.floor(z / CELL))
+  const cell = grid.get(key)
+  if (cell) cell.push({ x, z, r })
+  else grid.set(key, [{ x, z, r }])
+  widest = Math.max(widest, r)
+}
 /** `wall`: até que altura a caixa é parede cheia, que esconde o que está atrás; 0 = dá para ver através.
  * Devolve como retirar a caixa, para as barreiras que a história abre. */
 export function addBox(x: number, z: number, w: number, d: number, angle = 0, tall = 4, wall = 0): () => void {
@@ -28,7 +45,7 @@ const toLocal = (box: Box, x: number, z: number): [number, number] => {
 
 /** Empurra um corpo circular para fora dos obstáculos e para dentro do limite do mapa. */
 export function resolve(position: Point, radius: number): void {
-  for (const c of circles) {
+  for (const c of near(position.x, position.z, radius)) {
     const [dx, dz] = [position.x - c.x, position.z - c.z]
     const reach = c.r + radius
     const distance = Math.hypot(dx, dz)
@@ -61,7 +78,7 @@ export function resolve(position: Point, radius: number): void {
 
 /** Um círculo deste raio cabe aqui sem encostar em nada? */
 export const free = (x: number, z: number, r: number): boolean =>
-  !circles.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + r) &&
+  !near(x, z, r).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + r) &&
   !boxes.some((box) => { const [lx, lz] = toLocal(box, x, z); return Math.hypot(Math.max(0, Math.abs(lx) - box.hw), Math.max(0, Math.abs(lz) - box.hd)) < r })
 
 /** Há uma construção neste ponto? Usado pela câmera e pela linha de visão das interações. */

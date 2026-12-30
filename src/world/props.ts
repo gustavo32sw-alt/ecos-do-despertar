@@ -5,9 +5,8 @@ import type { GameState } from '../game/state.ts'
 import { parts, texture } from '../engine/assets.ts'
 import { Sculpt, glow, toon, tube, v } from '../engine/sculpt.ts'
 import { addCircle } from './colliders.ts'
-import { PLACES, RUINS, at, height, type Point } from './layout.ts'
+import { PLACES, RUINS, at, forestAt, height, type Point } from './layout.ts'
 
-/** Algo com que o jogador interage pela tecla de ação. */
 export type Spot = {
   id: string
   label: string
@@ -16,13 +15,9 @@ export type Spot = {
   mesh: THREE.Object3D
   item?: ItemId
   text?: string
-  /** Segundos até voltar a existir; ausente = não some. */
   regrow?: number
-  /** Exige a picareta. */
   tool?: boolean
-  /** Só existe neste ponto da história. */
   only?: (state: GameState) => boolean
-  /** Porta: para onde leva e para onde o jogador fica virado. */
   to?: Point
   yaw?: number
   gone: number
@@ -30,12 +25,13 @@ export type Spot = {
 
 const near = (place: Point, east: number, north: number): Point => ({ x: place.x + east, z: place.z - north })
 
-/** Pontos que os marcadores de quest usam além de NPCs, lugares e objetos. */
-export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40), clapper: at(-28.5, 51), stones: at(266, 222), leader: at(272, 222), striker: at(60, 41), marks: at(72.7, 40), duel: at(66, 37) }
+export const TARGETS: Record<string, Point> = {
+  woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40),
+  clapper: at(-28.5, 51), stones: at(266, 222), leader: at(272, 222), striker: at(60, 41), marks: at(72.7, 40), duel: at(66, 37),
+}
 
 export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spots: Spot[]; animate: (time: number) => void } {
   const group = new THREE.Group()
-  /** O que fica debaixo da terra: some junto com a mina. */
   const mineGroup = new THREE.Group()
   const spots: Spot[] = []
   const put = (mesh: THREE.Object3D, { x, z }: Point, turn = 0, lift = 0): THREE.Vector3 => {
@@ -47,7 +43,6 @@ export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spot
   const spot = (id: string, kind: Spot['kind'], label: string, mesh: THREE.Object3D, place: Point, extra: Partial<Spot> = {}) =>
     spots.push({ id, kind, label, mesh, position: put(mesh, place, place.x * 3).clone(), gone: 0, ...extra })
 
-  // Ervas: a planta do pacote de natureza com botões claros, para se destacar do mato.
   const leaf = toon({ map: texture('leaves.webp'), alphaTest: 0.45, side: THREE.DoubleSide, rim: 0.2 })
   const petal = toon({ map: texture('flowers.webp'), alphaTest: 0.45, side: THREE.DoubleSide })
   const herb = () => {
@@ -74,11 +69,10 @@ export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spot
   }
   const logs: Point[] = [
     ...[[0, 0], [1.6, 1.4], [-1.8, 1], [2.8, -1.2], [-0.8, -2.2], [-3.2, -1.4]].map(([e, n]) => near(TARGETS.woodpile, e, n)),
-    ...[[46, 118], [58, 141], [74, 165], [40, 182]].map(([e, n]) => at(e, n)),
+    ...[[46, 118], [58, 141], [74, 165], [40, 182]].map(([e, n]) => forestAt(e, n)),
   ]
   logs.forEach((place, i) => spot(`wood_${i}`, 'gather', 'Pegar lenha', wood(), place, { item: 'wood', regrow: 60 }))
 
-  // Acampamento dos caçadores: barraca, fogueira fria e as três pistas.
   const camp = PLACES.hunters_camp
   const tent = new Sculpt()
   for (const side of [-1, 1]) tent.box(0.06, 2.7, 3, 0x9a7a4c, { at: [side * 0.8, 1.02, 0], rot: [0, 0, side * 0.66] })
@@ -118,7 +112,6 @@ export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spot
     .add(tube([v(-0.3, 0.68, -0.05), v(0.3, 0.68, -0.05)], [0.1, 0.1], 8), 0x5b7a56)
   spot('clue_pack', 'inspect', 'Abrir a mochila', pack.mesh(), near(camp, 5, -1), { text: 'Comida para três dias, intocada. No bilhete: “A luz responde quando a gente chama. Vamos ver de perto.”' })
 
-  // O cristal: um grande que fica e o fragmento que se recolhe.
   const crystalMaterial = glow(0x59c4ff, 1.55)
   const shard = (h: number, r: number) => new THREE.Mesh(new THREE.CylinderGeometry(0, r, h, 5).translate(0, h / 2, 0).toNonIndexed(), crystalMaterial)
   const cluster = new THREE.Group()
@@ -145,23 +138,17 @@ export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spot
   piece.position.y = 0.5
   spot('crystal', 'gather', 'Recolher o cristal', floating, near(PLACES.crystal, 1.6, -1.6), { item: 'pulse_crystal', only: (s) => wanted(s, 'pick:crystal') })
 
-  const sign = new THREE.Object3D()
-  spot('fork_sign', 'inspect', 'Ler a placa', sign, at(63.5, 160.5), { text: 'Oeste: Clareira das ervas e ruínas. Leste: Acampamento dos caçadores. Norte: alguém riscou o nome e escreveu “luz”.' })
-
+  spot('fork_sign', 'inspect', 'Ler a placa', new THREE.Object3D(), forestAt(63.5, 160.5), { text: 'Oeste: Clareira das ervas e ruínas. Leste: Acampamento dos caçadores. Norte: alguém riscou o nome e escreveu “luz”.' })
   spot('mine_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), near(PLACES.mine_trail, -2.5, 1), { text: 'Pedra caída fecha a trilha da Mina de Pedraluz. Do outro lado, uma luz azul respira. Alguém da vila vai precisar abrir caminho.', only: (s) => !ways(s).mine })
-  // Na fornalha, longe do alcance de conversa. Boris só empresta a forja depois que a mina volta a dar minério.
   spot('forge_fire', 'forge', 'Usar a forja', new THREE.Object3D(), { x: 43.7, z: 20.8 }, { only: (s) => ways(s).deep })
-  spot('ruins_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), at(8.2, 217.4), { text: 'Degraus antigos somem debaixo das pedras. Do outro lado, algo enorme respira muito devagar. Lyra está juntando gente para abrir a trilha.', only: (s) => !ways(s).ruins })
+  spot('ruins_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), forestAt(8.2, 217.4), { text: 'Degraus antigos somem debaixo das pedras. Do outro lado, algo enorme respira muito devagar. Lyra está juntando gente para abrir a trilha.', only: (s) => !ways(s).ruins })
 
-  // Prólogo do Samurai: três pedras soltas na galeria, que não pedem picareta nem entram na forja.
   const violet = glow(0xb48bff, 1.6)
   ;([[260, 224], [270, 213], [263, 228]] as const).forEach(([e, n], i) => {
     const stone = new THREE.Group()
     for (const [x, h, lean] of [[0, 0.55, 0], [0.18, 0.34, -0.4], [-0.16, 0.3, 0.45]]) {
-      const shard = new THREE.Mesh(new THREE.CylinderGeometry(0, h * 0.24, h, 5).translate(0, h / 2, 0).toNonIndexed(), violet)
-      shard.position.x = x
-      shard.rotation.z = lean
-      stone.add(shard)
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0, h * 0.24, h, 5).translate(0, h / 2, 0).toNonIndexed(), violet)
+      s.position.x = x; s.rotation.z = lean; stone.add(s)
     }
     const place = at(e, n)
     stone.position.set(place.x, height(place.x, place.z), place.z)

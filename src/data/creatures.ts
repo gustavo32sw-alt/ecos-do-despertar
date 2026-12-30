@@ -1,5 +1,6 @@
 import type { ModelName, TextureName } from '../engine/assets.ts'
 import type { ItemId } from './items.ts'
+import { CRIMSON_ENEMIES, type CrimsonEnemyDef } from './crimson-woods.ts'
 
 /**
  * guard: casca na frente, que só o golpe pesado ou o flanco vence. evade: salta de lado do primeiro golpe.
@@ -11,6 +12,10 @@ export type Creature = {
   /** Sem modelo importado, o corpo vem de `entities/forest-bodies.ts`. */
   model?: ModelName; texture?: TextureName; scale: number
   trait?: Trait
+  /** Fogo dói 60% a mais, queima em dobro e atravessa a casca. */
+  weak?: 'fire'
+  attacks?: CrimsonEnemyDef['attacks']
+  goldRange?: [number, number]
   /** Só existe enquanto uma missão espera por este evento, e luta mesmo dentro da vila. */
   prologue?: string
   /** Altura da barra de vida; ausente = 1,95 m. */
@@ -40,6 +45,8 @@ export const CREATURES = {
   hare: { name: 'Lebre de Espinhos', scale: 1, tall: 1.5, trait: 'skittish', walk: 1.3, run: 5.5, style: 'charge', area: 0, ahead: 0, hp: 30, damage: 9, speed: 5.9, sight: 8, reach: 8, windup: 0.6, recover: 1.1, radius: 0.4, xp: 13, drops: [{ item: 'fur_tuft', chance: 0.65 }, { item: 'thorn_vine', chance: 0.4 }] },
   mudling: { name: 'Barrolho', scale: 1, tall: 1.85, trait: 'mud', leash: 15, walk: 0.8, run: 1.9, style: 'melee', area: 1.9, ahead: 1, hp: 88, damage: 15, speed: 2.6, sight: 6.5, reach: 2.2, windup: 1, recover: 1.5, radius: 0.7, xp: 26, drops: [{ item: 'smooth_pebble', chance: 0.65 }, { item: 'clay_heart', chance: 0.3 }] },
   fox: { name: 'Raposa de Pedra', scale: 1, tall: 1.5, trait: 'evade', walk: 1.4, run: 5, style: 'melee', area: 1.1, ahead: 1.1, hp: 42, damage: 11, speed: 5, sight: 13, reach: 1.9, windup: 0.55, recover: 1.2, radius: 0.45, xp: 20, drops: [{ item: 'russet_fur', chance: 0.55 }, { item: 'crystal_spine', chance: 0.35 }] },
+  crimson_sprout: { ...CRIMSON_ENEMIES.crimson_sprout, model: 'broto_carmesim', texture: 'carmesim.png', weak: 'fire', scale: 1, tall: 3.6, walk: 1.5, run: 3.4, style: 'ranged', area: 0, ahead: 0, sight: 17, reach: 11, recover: 1.4, xp: 32, drops: CRIMSON_ENEMIES.crimson_sprout.drops.map((item) => ({ item, chance: 0.6 })) },
+  crimson_elder: { ...CRIMSON_ENEMIES.crimson_elder, model: 'anciao_casca', texture: 'carmesim.png', weak: 'fire', scale: 1.15, tall: 7.2, trait: 'guard', leash: 34, walk: 1.5, run: 3, style: 'melee', area: 5.5, ahead: 0, sight: 20, reach: 9, recover: 1.9, xp: 180, drops: CRIMSON_ENEMIES.crimson_elder.drops.map((item) => ({ item, chance: item === 'crimson_core' ? 1 : 0.7 })) },
   sentinel: { name: 'Boneco da capela', scale: 1, prologue: 'block:sentinel', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },
   specter: { name: 'Espectro de Cinza', scale: 1, tall: 2.1, prologue: 'kill:specter', walk: 1, run: 2.6, style: 'melee', area: 1.3, ahead: 1.1, hp: 34, damage: 7, speed: 2.6, sight: 16, reach: 1.9, windup: 0.85, recover: 1.4, radius: 0.5, xp: 10, drops: [] },
   striker: { name: 'Poste de treino', scale: 1, prologue: 'dodge:striker', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },

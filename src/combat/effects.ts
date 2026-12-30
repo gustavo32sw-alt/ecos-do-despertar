@@ -145,9 +145,9 @@ export class Effects {
   }
 
   /** Raízes que sobem em volta de um alvo preso e o acompanham; `at` é a posição viva dele. */
-  roots(at: THREE.Vector3, radius: number, life: number): void {
+  roots(at: THREE.Vector3, radius: number, life: number, color = 0x4fae6a): void {
     const group = new THREE.Group()
-    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4fae6a) })
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color) })
     for (let i = 0; i < 6; i++) {
       const a = i * 1.047
       const path = [[1.25, -0.15], [1.1, 0.35], [0.8, 0.7], [0.62, 0.62]].map(([r, y], k) => new THREE.Vector3(Math.cos(a + k * 0.28) * r * radius, y, Math.sin(a + k * 0.28) * r * radius))

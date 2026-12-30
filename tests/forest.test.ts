@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { Effects } from '../src/combat/effects.ts'
-import { CREATURES, type CreatureId } from '../src/data/creatures.ts'
+import { CREATURES, type Creature, type CreatureId } from '../src/data/creatures.ts'
 import type { ItemId } from '../src/data/items.ts'
 import { Bestiary, type Monster } from '../src/entities/monsters.ts'
 import type { Player, Strike } from '../src/entities/player.ts'
@@ -65,6 +65,33 @@ test('Besouro: a frente segura o golpe leve; o flanco e o golpe pesado passam', 
   heavy.hurt(20, HEAVY, { x: FIELD.x, z: FIELD.z + 2 })
   assert.equal(heavy.hp, CREATURES.beetle.hp - 20)
   assert.equal(heavy.mode, 'stagger')
+})
+
+test('fraqueza a fogo: dói mais, queima em dobro e atravessa a casca', () => {
+  const kind = CREATURES.beetle as Creature
+  kind.weak = 'fire'
+  const { beast, notes, run } = scene('beetle')
+  beast.hurt(20, { ...LIGHT, flame: true }, { x: FIELD.x, z: FIELD.z + 2 })
+  assert.equal(beast.hp, kind.hp - 32)
+  assert.ok(notes.includes('fraco a fogo') && !notes.includes('casca'))
+  run(1.1)
+  assert.equal(beast.hp, kind.hp - 32 - 8)
+  delete kind.weak
+})
+
+test('Ancião: as raízes alcançam quem está longe e o pulso, quem encosta', () => {
+  // O modelo só abre no navegador: os números do Ancião vão no corpo do besouro.
+  const beetle = { ...CREATURES.beetle }
+  Object.assign(CREATURES.beetle, CREATURES.crimson_elder, { model: undefined, texture: undefined })
+  try {
+    for (const away of [3.5, 9]) {
+      const { hits, run } = scene('beetle', away)
+      assert.ok(run(12, () => hits.length > 0), `a ${away} m`)
+    }
+  } finally {
+    for (const key of Object.keys(CREATURES.beetle)) delete (CREATURES.beetle as Record<string, unknown>)[key]
+    Object.assign(CREATURES.beetle, beetle)
+  }
 })
 
 test('Raposa: salta do primeiro golpe e fica exposta ao segundo', () => {
