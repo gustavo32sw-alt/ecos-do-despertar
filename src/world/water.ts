@@ -1,22 +1,22 @@
 import * as THREE from 'three'
 import { createNoise2D } from 'simplex-noise'
 import { toon, uTime } from '../engine/sculpt.ts'
-import { height, random } from './layout.ts'
+import { height, random, type Point } from './layout.ts'
 
 export const WATER_CENTER = { x: -55, z: 70 }
 export const WATER_RADIUS = 7
 
 /** Espelho raso de água em cores planas; um shader leve dá movimento sem reflexão extra. */
-export function buildWater() {
+export function buildWater(center: Point = WATER_CENTER, reach = WATER_RADIUS) {
   const group = new THREE.Group()
-  group.position.set(WATER_CENTER.x, 0, WATER_CENTER.z)
+  group.position.set(center.x, 0, center.z)
   const noise = createNoise2D(random(904))
   const segments = 64
   const rings = 5
   const shore: number[] = []
   for (let i = 0; i <= segments; i++) {
     const angle = (i / segments) * Math.PI * 2
-    shore.push(WATER_RADIUS + noise(Math.cos(angle) * 2, Math.sin(angle) * 2) * 0.65)
+    shore.push(reach + noise(Math.cos(angle) * 2, Math.sin(angle) * 2) * 0.65)
   }
   shore[segments] = shore[0]
 
@@ -28,7 +28,7 @@ export function buildWater() {
       const radius = shore[i] * scale * ring / rings
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
-      vertices.push(x, height(WATER_CENTER.x + x, WATER_CENTER.z + z) + lift, z)
+      vertices.push(x, height(center.x + x, center.z + z) + lift, z)
       if (!ring || !i) continue
       const a = (ring - 1) * (segments + 1) + i - 1
       const b = ring * (segments + 1) + i - 1
@@ -52,7 +52,7 @@ export function buildWater() {
         float wave = sin(vWater.x * 1.8 + uTime * .55 + sin(vWater.y * 1.3) * .8);
         float ripple = sin(length(vWater - vec2(1.8, -1.2)) * 2.8 - uTime * .9);
         diffuseColor.rgb *= .88 + wave * .055 + ripple * .035;
-        diffuseColor.a *= 1.0 - smoothstep(.78, 1.03, length(vWater) / ${WATER_RADIUS.toFixed(1)}) * .3;`)
+        diffuseColor.a *= 1.0 - smoothstep(.78, 1.03, length(vWater) / ${reach.toFixed(1)}) * .3;`)
   }
   const water = new THREE.Mesh(surface(1, 0.15), material)
   water.renderOrder = 1
@@ -60,7 +60,7 @@ export function buildWater() {
   return {
     group,
     contains(x: number, z: number, margin = 0) {
-      return Math.hypot(x - WATER_CENTER.x, z - WATER_CENTER.z) < WATER_RADIUS + margin
+      return Math.hypot(x - center.x, z - center.z) < reach + margin
     },
   }
 }

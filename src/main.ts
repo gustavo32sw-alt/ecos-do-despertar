@@ -25,7 +25,7 @@ import { createUi } from './ui/ui.ts'
 import { buildCamp } from './world/camp.ts'
 import { addCircle } from './world/colliders.ts'
 import { buildGrass, buildSky, buildTerrain, cullByDistance, paintGround, uPlayer } from './world/ground.ts'
-import { PLACES, areaAt, at, height, inGlade, inMine, mineEdge, ruinEdge, type PlaceId, type Point } from './world/layout.ts'
+import { PLACES, POND, areaAt, at, height, inGlade, inMine, mineEdge, ruinEdge, type PlaceId, type Point } from './world/layout.ts'
 import { VAREK, buildMarket } from './world/market.ts'
 import { buildMine, paintMine } from './world/mine.ts'
 import { buildNature, updateNature } from './world/nature.ts'
@@ -55,6 +55,9 @@ const HERDS: [CreatureId, number, number][] = [
   ['hollow', 73, 186], ['hollow', 87, 220], ['hollow', 22, 180],
   ['wolf', 126, 224], ['greywolf', 138, 212], ['alpha', 134, 219],
   ['goblin', 168, 203],
+  ['hare', 44, 118], ['hare', 62, 146], ['hare', 58, 184], ['boar', 48, 164], ['boar', 104, 192], ['boar', 72, 238],
+  ['sap', 32, 168], ['sap', 50, 200], ['beetle', 86, 152], ['beetle', 128, 196], ['fox', 126, 168], ['fox', 112, 238],
+  ['mudling', 110, 148], ['mudling', 115, 144],
   ['goblin', 274, 214], ['hollow', 262, 226], ['goblin', 264, 252], ['hollow', 328, 246], ['hollow', 323, 266],
 ]
 
@@ -88,13 +91,14 @@ function run(): void {
   const camp = buildCamp()
   const market = buildMarket()
   const water = buildWater()
+  const pond = buildWater(POND, POND.r)
   mine.inside.add(market.minePaper)
-  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, water.group)
+  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, water.group, pond.group)
   scene.add(surface, mine.inside)
   const reserved = (x: number, z: number, margin: number) => occupied(x, z, margin) || water.contains(x, z, margin)
   const nature = buildNature(reserved)
   surface.add(...nature.trees, ...nature.small)
-  const grass = buildGrass(groundMap, (x, z) => reserved(x, z, 0.4))
+  const grass = buildGrass(groundMap, (x, z) => reserved(x, z, 0.4) || pond.contains(x, z, 0.8))
   surface.add(grass)
   const props = buildProps()
   surface.add(props.group)
@@ -304,6 +308,7 @@ function run(): void {
     beasts = new Bestiary({
       effects,
       damaged: (point, amount, strong) => ui.float(String(Math.round(amount)), point, strong ? 'strong' : ''),
+      note: (point, text) => ui.float(text, point, 'good'),
       killed(monster, drops) {
         for (const item of drops) {
           addItem(state, item)

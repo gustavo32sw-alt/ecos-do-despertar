@@ -578,6 +578,113 @@ const PAINTERS: Record<ArtId, Painter> = {
     spark4(g, 51, 43, 3, 3, '#b5fff4')
   },
 
+  // Espólios das seis criaturas da floresta
+  moss_bristle(g) {
+    filigreeRing(g, 'rgba(120, 176, 84, 0.24)', 37)
+    for (let i = 0; i < 7; i++) {
+      const [x, top] = [26 + i * 8, 20 + Math.abs(i - 3) * 6]
+      facet(g, [[44 + i * 2, 84], [x - 4, top + 26], [x, top], [x + 4, top + 26], [47 + i * 2, 84]], lin(g, x, top, 50, 84, [[0, i % 2 ? '#b8ec7c' : '#7cc254'], [0.5, '#4c7a35'], [1, '#4a3024']]))
+    }
+    facet(g, [[40, 70], [62, 69], [61, 77], [41, 78]], lin(g, 40, 70, 62, 78, [[0, '#e8c07c'], [1, '#8d5f30']]))
+  },
+  split_tusk(g) {
+    filigreeRing(g, 'rgba(214, 190, 142, 0.24)', 37)
+    facet(g, [[24, 72], [38, 82], [62, 66], [74, 40], [72, 14], [60, 38], [44, 56]], lin(g, 24, 82, 74, 14, [[0, '#a5835a'], [0.45, '#ead7ae'], [1, '#fffaf0']]))
+    facet(g, [[38, 82], [62, 66], [74, 40], [72, 14], [66, 44], [52, 62]], lin(g, 38, 82, 74, 14, [[0, '#6f5236'], [1, '#d3b98a']]))
+    g.beginPath()
+    g.moveTo(68, 26)
+    g.lineTo(60, 42)
+    g.lineTo(62, 50)
+    g.lineTo(50, 60)
+    g.lineWidth = 2
+    g.strokeStyle = '#4f3825'
+    g.stroke()
+  },
+  sap_gel(g) {
+    aura(g, 'rgba(255, 178, 48, 0.3)', 40)
+    facet(g, [[18, 66], [26, 44], [44, 33], [62, 36], [78, 50], [82, 68], [66, 79], [36, 80]], lin(g, 18, 33, 82, 80, [[0, '#ffe08a'], [0.5, '#eda129'], [1, '#a8560d']]))
+    facet(g, [[30, 54], [44, 40], [60, 43], [54, 54], [38, 60]], 'rgba(255, 246, 204, 0.72)')
+    facet(g, [[64, 77], [70, 76], [69, 88], [66, 91], [63, 87]], '#d98a1c')
+    spark4(g, 38, 48, 4, 4, '#ffffff')
+  },
+  clear_core(g) {
+    aura(g, 'rgba(255, 240, 176, 0.45)', 43)
+    facet(g, [[50, 18], [76, 34], [78, 64], [50, 84], [22, 64], [24, 34]], rad(g, 46, 46, 40, [[0, '#ffffff'], [0.5, '#fff0b4'], [1, '#d9a244']]))
+    facet(g, [[50, 18], [62, 42], [50, 50], [38, 42]], 'rgba(255,255,255,0.75)')
+    facet(g, [[78, 64], [50, 84], [50, 50], [62, 42]], 'rgba(196, 130, 40, 0.38)')
+    spark4(g, 45, 42, 6, 8, '#ffffff')
+  },
+  chitin_plate(g) {
+    filigreeRing(g, 'rgba(104, 160, 190, 0.26)', 37)
+    facet(g, [[50, 15], [26, 28], [20, 54], [32, 78], [50, 86]], lin(g, 20, 15, 50, 86, [[0, '#a8d8ea'], [0.4, '#4c7f9c'], [1, '#1d3a50']]))
+    facet(g, [[50, 15], [74, 28], [80, 54], [68, 78], [50, 86]], lin(g, 80, 15, 50, 86, [[0, '#5e93b0'], [0.5, '#2f5a75'], [1, '#132a3b']]))
+    facet(g, [[32, 34], [42, 27], [40, 48], [29, 54]], 'rgba(226, 248, 255, 0.5)')
+  },
+  glow_spore(g) {
+    aura(g, 'rgba(120, 255, 220, 0.46)', 44)
+    for (const [x, y, r] of [[50, 50, 21], [26, 34, 8], [75, 38, 9], [68, 74, 7], [30, 73, 6]] as const) {
+      g.beginPath()
+      g.arc(x, y, r, 0, Math.PI * 2)
+      g.fillStyle = rad(g, x - r * 0.3, y - r * 0.3, r * 1.2, [[0, '#ffffff'], [0.45, '#9ff5df'], [1, '#1f9a86']])
+      g.fill()
+    }
+    spark4(g, 44, 43, 5, 6, '#ffffff')
+  },
+  fur_tuft(g) {
+    filigreeRing(g, 'rgba(214, 186, 146, 0.24)', 37)
+    for (const [x, y, rot, hi, lo] of [[33, 42, -0.55, '#e6cda6', '#8f6c49'], [67, 42, 0.55, '#c7a57c', '#73543a'], [50, 36, 0, '#fff6e2', '#b08d68']] as const) {
+      g.save()
+      g.translate(x, y)
+      g.rotate(rot)
+      facet(g, [[0, -24], [-13, 2], [-8, 34], [0, 42], [8, 34], [13, 2]], lin(g, 0, -24, 0, 42, [[0, hi], [1, lo]]))
+      g.restore()
+    }
+    facet(g, [[40, 70], [60, 70], [57, 82], [43, 82]], lin(g, 40, 70, 60, 82, [[0, '#8fc25c'], [1, '#3f6b30']]))
+  },
+  thorn_vine(g) {
+    filigreeRing(g, 'rgba(104, 160, 78, 0.26)', 38)
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.698
+      const at = (r: number, turn: number): [number, number] => [50 + Math.cos(a + turn) * r, 50 + Math.sin(a + turn) * r]
+      facet(g, [at(26, -0.13), at(39, 0.12), at(26, 0.13)], '#e6e0a4')
+    }
+    g.beginPath()
+    for (let t = 0; t <= 11.5; t += 0.1) g.lineTo(50 + Math.cos(t) * (27 - t * 1.4), 50 + Math.sin(t) * (27 - t * 1.4))
+    g.lineWidth = 6
+    g.lineCap = 'round'
+    g.strokeStyle = lin(g, 22, 22, 78, 78, [[0, '#a4d86c'], [1, '#2f6330']])
+    g.stroke()
+  },
+  smooth_pebble(g) {
+    filigreeRing(g, 'rgba(150, 176, 190, 0.24)', 37)
+    for (const [x, y, w, h, hi, lo] of [[60, 64, 24, 14, '#b9c8cf', '#4f6069'], [40, 48, 25, 16, '#eaf3f5', '#73858e']] as const) {
+      g.beginPath()
+      g.ellipse(x, y, w, h, -0.25, 0, Math.PI * 2)
+      g.fillStyle = lin(g, x - w, y - h, x + w, y + h, [[0, hi], [1, lo]])
+      g.fill()
+    }
+    facet(g, [[24, 44], [38, 36], [50, 38], [34, 46]], 'rgba(255,255,255,0.6)')
+  },
+  clay_heart(g) {
+    aura(g, 'rgba(255, 132, 84, 0.32)', 41)
+    facet(g, [[50, 84], [22, 56], [22, 34], [36, 24], [50, 36]], lin(g, 22, 24, 50, 84, [[0, '#d99a6c'], [0.5, '#a4613c'], [1, '#5c3322']]))
+    facet(g, [[50, 84], [78, 54], [77, 32], [63, 23], [50, 36]], lin(g, 78, 23, 50, 84, [[0, '#b0704a'], [1, '#43241a']]))
+    facet(g, [[48, 40], [54, 50], [48, 57], [56, 72], [50, 66], [43, 57], [48, 50]], '#ffb27a')
+    spark4(g, 34, 36, 3.5, 3.5, '#ffe6cc')
+  },
+  russet_fur(g) {
+    filigreeRing(g, 'rgba(226, 128, 70, 0.24)', 37)
+    facet(g, [[30, 84], [22, 56], [34, 30], [62, 14], [56, 32], [74, 30], [66, 46], [78, 52], [62, 66], [46, 82]], lin(g, 22, 84, 74, 14, [[0, '#7c3219'], [0.5, '#d8733a'], [1, '#ffbf82']]))
+    facet(g, [[34, 74], [34, 54], [44, 36], [56, 28], [48, 46], [56, 48], [46, 62]], 'rgba(255, 212, 166, 0.55)')
+  },
+  crystal_spine(g) {
+    aura(g, 'rgba(178, 156, 255, 0.36)', 42)
+    paintCrystalPrism(g, 34, 60, 13, 38, -0.4, '#ece4ff', '#a994ec', '#5b469e', 'rgba(240,232,255,0.6)')
+    paintCrystalPrism(g, 56, 48, 18, 68, 0.22, '#ffffff', '#b8a6f2', '#5f49a8', 'rgba(255,255,255,0.75)')
+    facet(g, [[24, 78], [42, 72], [66, 76], [72, 85], [40, 90]], lin(g, 24, 72, 72, 90, [[0, '#a3a9b6'], [1, '#444a57']]))
+    spark4(g, 58, 26, 4, 5, '#ffffff')
+  },
+
   wolf_pelt(g) {
     filigreeRing(g, 'rgba(132, 148, 174, 0.22)', 37)
     // Manto de pelagem em camadas chanfradas com broche de bronze

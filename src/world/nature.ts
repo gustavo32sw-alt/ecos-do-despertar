@@ -3,7 +3,7 @@ import { parts, texture, type ModelName, type TextureName } from '../engine/asse
 import { toon, uTime } from '../engine/sculpt.ts'
 import type { ViewCuller } from '../engine/visibility.ts'
 import { addCircle } from './colliders.ts'
-import { BOUNDS, CLEARINGS, edgeDistance, height, inVillage, noise, pathDistance, PLACES, random } from './layout.ts'
+import { BOUNDS, CLEARINGS, edgeDistance, height, inVillage, noise, pathDistance, PLACES, POND, random } from './layout.ts'
 
 /** Distância câmera→jogador: folhagem mais próxima que isso, no centro da tela, abre um buraco. */
 export const uFocus = { value: 6 }
@@ -75,6 +75,8 @@ function scatter(layers: Layer[], instances: Instance[], cell = 60): THREE.Group
   return group
 }
 
+/** O lago veio depois: descarta o que cairia nele só no fim do sorteio, para nenhuma outra árvore mudar de lugar. */
+const flooded = (x: number, z: number, margin: number) => Math.hypot(x - POND.x, z - POND.z) < POND.r + margin
 const isClear = (x: number, z: number, margin: number) => CLEARINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + margin)
 
 const landmark = (place: { x: number; z: number }, dx: number, dz: number, scale: number): Instance => ({ x: place.x + dx, z: place.z + dz, scale, turn: dx, tint: new THREE.Color(0xffffff), sink: 0.2 })
@@ -104,6 +106,7 @@ export function buildNature(occupied: (x: number, z: number, margin: number) => 
         turn: rnd() * 6.28,
         tint: new THREE.Color().setHSL(0.17 + rnd() * 0.12, 0.35, 0.72 + rnd() * 0.16),
       }
+      if (flooded(x, z, 3.5)) continue
       if (pine) pines.push(item)
       else if (town && rnd() < 0.34) blossoms.push({ ...item, tint: new THREE.Color(0xffffff) })
       else broad.push(item)
@@ -144,18 +147,20 @@ export function buildNature(occupied: (x: number, z: number, margin: number) => 
     const base = { x, z, turn: rnd() * 6.28, tint: new THREE.Color(0xffffff) }
     if (roll < 0.05 && path > 1.6 && !isClear(x, z, -4)) {
       const scale = 0.18 + rnd() * rnd() * 0.75
+      if (flooded(x, z, 0.5)) continue
       rockItems.push({ ...base, scale, sink: scale * 0.1 })
       if (scale > 0.35 && edge < 2) addCircle(x, z, scale * 1.4)
     } else if (roll < 0.42 && edge < 4 && noise(x / 9 + 40, z / 9) > 0.55) {
-      flowerItems.push({ ...base, scale: 0.2 + rnd() * 0.14, sink: 0 })
+      if (!flooded(x, z, 1)) flowerItems.push({ ...base, scale: 0.2 + rnd() * 0.14, sink: 0 })
     } else if (roll < 0.48 && !inVillage(x, z) && edge < 3) {
-      mushroomItems.push({ ...base, scale: 0.7 + rnd() * 1.1, sink: 0 })
+      if (!flooded(x, z, 1)) mushroomItems.push({ ...base, scale: 0.7 + rnd() * 1.1, sink: 0 })
     } else if (roll < 0.56 && path > 1.4 && !isClear(x, z, 0) && edge < 14) {
       bushItems.push({ ...base, scale: 0.7 + rnd() * 0.55, sink: 0.05, tint: new THREE.Color().setHSL(0.17 + rnd() * 0.12, 0.35, 0.78) })
     } else if (roll < 0.7 && !inVillage(x, z) && edge < 8 && !isClear(x, z, -2)) {
       fernItems.push({ ...base, scale: 0.11 + rnd() * 0.1, sink: 0 })
     }
   }
+  const dry = (items: Instance[]) => items.filter(({ x, z }) => !flooded(x, z, 1))
   const materials: Record<string, THREE.Material> = {
     Rocks: wood('rocks_diffuse.webp'), Mushrooms: wood('mushrooms.webp'),
     Leaves: foliage('leaves.webp', 0.02), Flowers: foliage('flowers.webp', 0.02), Leaves_NormalTree: green, Leaves_TwistedTree: green,
@@ -166,8 +171,8 @@ export function buildNature(occupied: (x: number, z: number, margin: number) => 
   const small = [
     plant('rock_medium_1', third(rockItems, 0), true), plant('rock_medium_2', third(rockItems, 1), true), plant('rock_medium_3', third(rockItems, 2), true),
     plant('flower_3_group', half(flowerItems, 0)), plant('flower_4_group', half(flowerItems, 1)),
-    plant('mushroom_common', mushroomItems, true), plant('fern_1', fernItems),
-    plant('bush_common', half(bushItems, 0), true), plant('bush_common_flowers', half(bushItems, 1), true),
+    plant('mushroom_common', mushroomItems, true), plant('fern_1', dry(fernItems)),
+    plant('bush_common', dry(half(bushItems, 0)), true), plant('bush_common_flowers', dry(half(bushItems, 1)), true),
   ]
   return { trees, small }
 }

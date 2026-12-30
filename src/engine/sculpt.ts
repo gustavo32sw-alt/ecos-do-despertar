@@ -105,6 +105,7 @@ export function place({ at = [0, 0, 0], rot = [0, 0, 0], scale = 1 }: Placement)
 /** Junta peças coloridas em uma malha única (estática ou com esqueleto) mais o seu contorno. */
 export class Sculpt {
   private parts: THREE.BufferGeometry[] = []
+  private print?: THREE.BufferGeometry
   flat: boolean
   constructor(flat = true) {
     this.flat = flat
@@ -158,8 +159,9 @@ export class Sculpt {
     return group
   }
 
+  /** Pode ser chamado de novo com outros ossos: as cópias dividem a geometria. */
   skinned(root: THREE.Bone, bones: THREE.Bone[]): THREE.Group {
-    const geometry = this.geometry()
+    const geometry = (this.print ??= this.geometry())
     const group = new THREE.Group()
     group.add(root)
     group.updateMatrixWorld(true)

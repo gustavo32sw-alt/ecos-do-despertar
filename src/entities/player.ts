@@ -82,6 +82,8 @@ export class Player {
   ward = 0
   /** Segundos em que a próxima esquiva sai mais barata (Anel do Segundo Fôlego). */
   breath = 0
+  /** Segundos com os pés presos na seiva. A esquiva sai dela sem perder passo. */
+  mired = 0
   guarding = false
   walking = false
   speed = 0
@@ -188,6 +190,7 @@ export class Player {
     this.essenceWait = Math.max(0, this.essenceWait - dt)
     this.primed = Math.max(0, this.primed - dt)
     this.ward = Math.max(0, this.ward - dt)
+    this.mired = Math.max(0, this.mired - dt)
     if (this.tired <= 0) this.stamina = Math.min(100, this.stamina + 26 * dt)
     this.essence = Math.min(100, this.essence + 4 * dt)
     if (this.calm > 6 && this.mode !== 'dead') state.hp = Math.min(maxHp(state), state.hp + maxHp(state) * 0.05 * dt)
@@ -228,7 +231,7 @@ export class Player {
     if (this.mode === 'free') {
       if (wish.lengthSq()) {
         const sprint = input.held('sprint') && this.stamina > 1 && !this.guarding
-        targetSpeed = (this.guarding ? 1.9 : this.walking ? 1.9 : sprint ? 7.6 : 4.9) * role.move
+        targetSpeed = (this.guarding ? 1.9 : this.walking ? 1.9 : sprint ? 7.6 : 4.9) * role.move * (this.mired > 0 ? 0.45 : 1)
       }
       if (this.guarding) pose = state.class === 'guardiao' ? SHIELD_GUARD : GUARD
     } else if (this.mode === 'attack' || this.mode === 'heavy') {
@@ -425,6 +428,7 @@ export class Player {
     this.yaw = yaw
   }
   revive(at: Point): void {
+    this.mired = 0
     this.position.set(at.x, height(at.x, at.z), at.z)
     this.velocity.set(0, 0, 0)
     this.state.hp = maxHp(this.state)

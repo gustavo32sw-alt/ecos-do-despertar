@@ -115,6 +115,21 @@ export class Effects {
     return () => (entry.age = entry.life)
   }
 
+  /** Poça de seiva: assenta no terreno e some no fim. */
+  puddle(at: Point, radius: number, life: number): void {
+    const flat = new THREE.CircleGeometry(radius, 28).rotateX(-Math.PI / 2)
+    const p = flat.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const wave = i ? 0.9 + Math.sin(i * 1.35) * 0.1 : 1
+      const [x, z] = [p.getX(i) * wave, p.getZ(i) * wave]
+      p.setXYZ(i, x, height(x + at.x, z + at.z) + 0.07, z)
+    }
+    const material = new THREE.MeshBasicMaterial({ color: 0xe2a02e, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })
+    const mesh = new THREE.Mesh(flat, material)
+    mesh.position.set(at.x, 0, at.z)
+    this.add(mesh, life, (t) => (material.opacity = 0.72 * Math.min(1, t * 20, (1 - t) * 5)))
+  }
+
   /** Zona segura: círculo verde com uma coluna de luz, para ser achada de longe. */
   haven(at: Point, radius: number, life: number): () => void {
     const cancel = this.telegraph('circle', at, 0, { length: radius, width: 0 }, life, true)

@@ -3,7 +3,7 @@ import { toon, uTime } from '../engine/sculpt.ts'
 import type { ViewCuller } from '../engine/visibility.ts'
 import { RUIN_PLAN, dungeonCells } from './dungeon.ts'
 import { WATER_CENTER, WATER_RADIUS } from './water.ts'
-import { BOUNDS, CLEARINGS, DEPTH, PATHS, PLAZA_RADIUS, WIDTH, edgeDistance, height, inVillage, nearMouth, noise, pathDistance, random, ruinEdge, RUINS, MARKET, PLACES, smoothstep, type Point } from './layout.ts'
+import { BOUNDS, CLEARINGS, DEPTH, PATHS, PLAZA_RADIUS, POND, WIDTH, edgeDistance, height, inVillage, nearMouth, noise, pathDistance, random, ruinEdge, RUINS, MARKET, PLACES, smoothstep, type Point } from './layout.ts'
 
 export const MAP_SCALE = 4
 export const uPlayer = { value: new THREE.Vector3() }
@@ -97,14 +97,26 @@ export function paintGround(): HTMLCanvasElement {
   c.fillStyle = '#8a6440'
   for (let row = 0; row < 6; row++) c.fillRect(-82, -13 + row * 2.6, 15, 1.7)
   c.globalAlpha = 1
-  c.fillStyle = '#385c59'
-  c.beginPath()
-  c.arc(WATER_CENTER.x, WATER_CENTER.z, WATER_RADIUS + 0.8, 0, Math.PI * 2)
-  c.fill()
-  c.fillStyle = '#367c86'
-  c.beginPath()
-  c.arc(WATER_CENTER.x, WATER_CENTER.z, WATER_RADIUS, 0, Math.PI * 2)
-  c.fill()
+  // Margem de barro do lago da mata.
+  for (let i = 0; i < 90; i++) {
+    const [a, far] = [rnd() * 6.28, POND.r + rnd() * 2.6]
+    c.globalAlpha = 0.35
+    c.fillStyle = i % 3 ? '#6f5a3e' : '#84704c'
+    c.beginPath()
+    c.arc(POND.x + Math.cos(a) * far, POND.z + Math.sin(a) * far, 0.5 + rnd() * 1.1, 0, 7)
+    c.fill()
+  }
+  c.globalAlpha = 1
+  for (const { x, z, r } of [{ ...WATER_CENTER, r: WATER_RADIUS }, POND]) {
+    c.fillStyle = '#385c59'
+    c.beginPath()
+    c.arc(x, z, r + 0.8, 0, Math.PI * 2)
+    c.fill()
+    c.fillStyle = '#367c86'
+    c.beginPath()
+    c.arc(x, z, r, 0, Math.PI * 2)
+    c.fill()
+  }
   return canvas
 }
 

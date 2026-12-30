@@ -558,7 +558,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           world.append(bar.box)
         }
         bar.fill.style.transform = `scaleX(${Math.max(0, m.hp / CREATURES[m.kind].hp)})`
-        pin(bar.box, new THREE.Vector3(m.position.x, m.position.y + (m.kind === 'alpha' ? 2.5 : m.kind === 'dummy' ? 2.1 : 1.95), m.position.z), camera)
+        pin(bar.box, new THREE.Vector3(m.position.x, m.position.y + (m.kind === 'alpha' ? 2.5 : m.kind === 'dummy' ? 2.1 : m.stats.tall ?? 1.95), m.position.z), camera)
       }
       for (const p of people) {
         let entry = labels.get(p.id)

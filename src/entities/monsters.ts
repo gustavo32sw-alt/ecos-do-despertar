@@ -1,23 +1,29 @@
 import * as THREE from 'three'
-import { CREATURES, type CreatureId } from '../data/creatures.ts'
+import { CREATURES, type Creature, type CreatureId } from '../data/creatures.ts'
 import type { ItemId } from '../data/items.ts'
 import type { Effects } from '../combat/effects.ts'
-import { Actor } from '../engine/assets.ts'
+import { Actor, type ModelName, type TextureName } from '../engine/assets.ts'
 import { sound } from '../engine/audio.ts'
 import { Sculpt, glow, tube, v } from '../engine/sculpt.ts'
 import { resolve } from '../world/colliders.ts'
-import { GLADE, clamp, height, inGlade, inHaven, inMine, type Point } from '../world/layout.ts'
+import { forestBody } from './forest-bodies.ts'
+import { GLADE, clamp, height, inGlade, inHaven, inMine, inPond, type Point } from '../world/layout.ts'
 import type { Player, Strike, Target } from './player.ts'
 
-type Mode = 'idle' | 'chase' | 'windup' | 'strike' | 'recover' | 'stagger' | 'return' | 'dead'
-type Frame = { mode: Mode; clock: number; speed: number; dt: number }
-type Body = { group: THREE.Group; animate: (frame: Frame) => void; revive?: () => void }
+export type Mode = 'idle' | 'evade' | 'chase' | 'windup' | 'strike' | 'recover' | 'stagger' | 'return' | 'dead'
+export type Frame = { mode: Mode; clock: number; speed: number; dt: number }
+export type Body = { group: THREE.Group; animate: (frame: Frame) => void; revive?: () => void }
 
 /** O golpe acontece aos 0,7 s nos clipes de ataque dos mobs importados. */
 const CLIP_HIT = 0.7
+/** Raposa de Pedra: segundos até poder saltar de lado outra vez. */
+const EVADE_WAIT = 3.4
+/** Meio ângulo que a casca do Besouro cobre. */
+const SHELL = 1.05
+const POOL = { r: 2.5, life: 6 }
 
-function animated(kind: Exclude<CreatureId, 'dummy'>): Body {
-  const { model, texture, scale, walk, run, windup } = CREATURES[kind]
+function animated(kind: CreatureId, model: ModelName, texture: TextureName): Body {
+  const { scale, walk, run, windup } = CREATURES[kind]
   const actor = new Actor(model, texture)
   actor.group.scale.setScalar(scale)
   let last = 0
@@ -67,12 +73,16 @@ type Shot = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; damage: n
 export type Hooks = {
   effects: Effects
   damaged: (at: THREE.Vector3, amount: number, strong: boolean) => void
+  note: (at: THREE.Vector3, text: string) => void
+  /** Seiva espalhada no chão: prende os pés de quem pisa. */
+  pool: (at: Point) => void
   /** Chamado uma única vez por morte; é o único lugar de onde sai recompensa. */
   killed: (monster: Monster, drops: ItemId[]) => void
 }
 
 export class Monster implements Target {
   readonly kind: CreatureId
+  readonly stats: Creature
   readonly body: Body
   readonly position: THREE.Vector3
   readonly radius: number
@@ -87,18 +97,23 @@ export class Monster implements Target {
   private burnTick = 0
   private rooted = 0
   private hitPlayer = false
+  private evadeWait = 0
+  private side = 1
+  /** A lebre já apanhou: para de fugir e revida. */
+  private provoked = false
   private cancel: () => void = () => {}
   private readonly hooks: Hooks
 
   constructor(kind: CreatureId, home: Point, hooks: Hooks, yaw = Math.random() * 6) {
     this.kind = kind
+    this.stats = CREATURES[kind]
     this.home = home
     this.hooks = hooks
     this.yaw = yaw
     this.wander = home
     this.radius = CREATURES[kind].radius
     this.hp = CREATURES[kind].hp
-    this.body = kind === 'dummy' ? dummy() : animated(kind)
+    this.body = kind === 'dummy' ? dummy() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
     this.body.group.userData.crispActor = true
     this.position = new THREE.Vector3(home.x, height(home.x, home.z), home.z)
   }
@@ -120,14 +135,35 @@ export class Monster implements Target {
     return this.rooted > 0 ? 0.35 : 1
   }
 
-  hurt(damage: number, { heavy, flame, root }: Strike, from: Point): void {
-    if (!this.alive) return
-    this.hp -= damage
+  /** Devolve falso quando o golpe passou no vazio. */
+  hurt(damage: number, { heavy, flame, root }: Strike, from: Point): boolean {
+    if (!this.alive) return false
     const at = this.position.clone().add(new THREE.Vector3(0, 1.1, 0))
+    const ready = this.mode === 'idle' || this.mode === 'chase'
+    if (this.stats.trait === 'evade' && ready && this.evadeWait <= 0) {
+      this.evadeWait = EVADE_WAIT
+      this.side = Math.random() < 0.5 ? -1 : 1
+      this.yaw = Math.atan2(from.x - this.position.x, from.z - this.position.z)
+      this.hooks.note(at, 'esquivou')
+      this.enter('evade')
+      sound.dodge()
+      return false
+    }
+    // Casca erguida: na frente, o golpe leve quase não entra; o pesado a derruba.
+    if (this.stats.trait === 'guard' && this.shielded(from) && !heavy) {
+      damage = Math.max(1, Math.round(damage * 0.2))
+      this.hooks.note(at.clone().setY(at.y + 0.5), 'casca')
+      sound.block()
+    }
+    this.provoked = true
+    this.hp -= damage
     this.hooks.damaged(at, damage, heavy || flame)
     this.hooks.effects.burst(at, flame ? 0xff8a3a : 0xfff0c0, flame ? 18 : 9, { bright: 1.9 })
     if (flame) [this.burn, this.burnTick] = [3, 1]
-    if (this.hp <= 0) return this.die()
+    if (this.hp <= 0) {
+      this.die()
+      return true
+    }
     if (root) {
       this.rooted = 3.5
       this.hooks.effects.roots(this.position, this.radius + 0.25, 3.5)
@@ -139,7 +175,14 @@ export class Monster implements Target {
       this.position.z += Math.cos(away) * push
     }
     // Golpe leve não interrompe um ataque já anunciado; o pesado, sim.
-    if (heavy || !['windup', 'strike'].includes(this.mode)) this.enter('stagger')
+    if (heavy || (!['windup', 'strike'].includes(this.mode) && !(this.stats.trait === 'guard' && this.shielded(from)))) this.enter('stagger')
+    return true
+  }
+  /** O Besouro só abre a casca enquanto se recupera ou está atordoado. */
+  private shielded(from: Point): boolean {
+    if (this.mode === 'recover' || this.mode === 'stagger') return false
+    const off = Math.atan2(from.x - this.position.x, from.z - this.position.z) - this.yaw
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < SHELL
   }
   stagger(): void {
     if (this.alive) this.enter('stagger')
@@ -148,12 +191,12 @@ export class Monster implements Target {
     this.enter('dead')
     this.burn = 0
     this.hooks.effects.burst(this.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x9fe8d0, 22, { speed: 2.4, gravity: -1.2, life: 0.9, bright: 1.5 })
-    this.hooks.killed(this, CREATURES[this.kind].drops.filter((d) => Math.random() < d.chance).map((d) => d.item))
+    this.hooks.killed(this, this.stats.drops.filter((d) => Math.random() < d.chance).map((d) => d.item))
   }
 
   private move(to: Point, speed: number, dt: number, keepFacing = false): void {
     const angle = Math.atan2(to.x - this.position.x, to.z - this.position.z)
-    if (!keepFacing) this.turn(angle, 8, dt)
+    if (!keepFacing) this.turn(angle, this.stats.trait === 'guard' ? 1.7 : 8, dt)
     this.speed += (speed * this.pace - this.speed) * (1 - Math.exp(-6 * dt))
     const heading = keepFacing ? angle : this.yaw
     this.position.x += Math.sin(heading) * this.speed * dt
@@ -164,8 +207,10 @@ export class Monster implements Target {
   }
 
   update(dt: number, player: Player, shots: Shot[], scene: THREE.Object3D): void {
-    const stats = CREATURES[this.kind]
+    const { stats } = this
+    const { trait } = stats
     this.clock += dt
+    this.evadeWait -= dt
     this.rooted -= dt
     const distance = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z)
     this.body.group.visible = distance < 95 && inMine(this.position.x) === inMine(player.position.x) && !(this.mode === 'dead' && this.clock > 3.2)
@@ -185,6 +230,10 @@ export class Monster implements Target {
       }
     }
 
+    if (trait === 'mud' && this.alive && this.hp < stats.hp && inPond(this.position.x, this.position.z)) {
+      this.hp = Math.min(stats.hp, this.hp + 5 * dt)
+      if (Math.random() < dt * 6) this.hooks.effects.burst(this.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x7fd8e6, 1, { speed: 1, gravity: -2, bright: 1.4 })
+    }
     const angle = Math.atan2(player.position.x - this.position.x, player.position.z - this.position.z)
     const safe = player.mode === 'dead' || inHaven(player.position.x, player.position.z)
     const fromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z)
@@ -192,7 +241,7 @@ export class Monster implements Target {
       if (this.mode === 'stagger' && this.clock > 0.5) this.enter('idle')
     } else if (this.mode === 'idle') {
       if (!safe && distance < stats.sight) this.enter('chase')
-      else if (this.kind !== 'hollow') {
+      else if (this.kind !== 'hollow' && trait !== 'mud') {
         const reached = Math.hypot(this.wander.x - this.position.x, this.wander.z - this.position.z) < 0.8
         if (reached || this.clock > 9) {
           const a = Math.random() * 6.28
@@ -203,7 +252,11 @@ export class Monster implements Target {
         else this.speed *= 0.9
       }
     } else if (this.mode === 'chase') {
-      if (safe || fromHome > 30 || distance > stats.sight * 2.2) this.enter('return')
+      if (safe || fromHome > (stats.leash ?? 30) || distance > stats.sight * 2.2) this.enter('return')
+      else if (trait === 'skittish' && !this.provoked && this.clock < 3.2) {
+        if (distance < 11) this.move({ x: this.position.x * 2 - player.position.x, z: this.position.z * 2 - player.position.z }, stats.speed, dt)
+        else this.speed *= 0.85
+      }
       else if (stats.style === 'ranged' && distance < 5) {
         this.move({ x: this.position.x * 2 - player.position.x, z: this.position.z * 2 - player.position.z }, stats.speed, dt)
         // Encurralado, atira mesmo de perto em vez de correr contra a parede para sempre.
@@ -211,9 +264,17 @@ export class Monster implements Target {
       } else if (distance > stats.reach) this.move(player.position, stats.speed, dt)
       else {
         this.speed *= 0.85
-        this.turn(angle, 9, dt)
-        if (this.clock > 0.45) this.begin(player, angle)
+        this.turn(angle, trait === 'guard' ? 1.7 : 9, dt)
+        const facing = trait !== 'guard' || Math.cos(angle - this.yaw) > 0.8
+        if (this.clock > 0.45 && facing) this.begin(player, angle)
       }
+    } else if (this.mode === 'evade') {
+      const away = this.yaw + this.side * 1.9
+      const leap = 11 * Math.max(0, 1 - this.clock / 0.36) * this.pace
+      this.position.x += Math.sin(away) * leap * dt
+      this.position.z += Math.cos(away) * leap * dt
+      this.speed = 0
+      if (this.clock > 0.4) this.enter('chase')
     } else if (this.mode === 'windup') {
       this.speed *= 0.8
       if (stats.style === 'ranged') this.turn(angle, 10, dt)
@@ -228,7 +289,10 @@ export class Monster implements Target {
       if (this.clock > (stats.style === 'charge' ? 0.62 : 0.3)) this.enter('recover')
     } else if (this.mode === 'recover') {
       this.speed *= 0.88
-      if (this.clock > stats.recover) this.enter('chase')
+      if (this.clock > stats.recover) {
+        this.provoked = false
+        this.enter('chase')
+      }
     } else if (this.mode === 'stagger') {
       this.speed *= 0.7
       if (this.clock > 0.55) this.enter('chase')
@@ -237,6 +301,7 @@ export class Monster implements Target {
       if (!safe && distance < stats.sight * 0.7 && fromHome < 22) this.enter('chase')
       if (fromHome < 1.5) {
         this.hp = stats.hp
+        this.provoked = false
         this.enter('idle')
       }
     }
@@ -256,7 +321,7 @@ export class Monster implements Target {
   }
 
   private begin(player: Player, angle: number): void {
-    const stats = CREATURES[this.kind]
+    const { stats } = this
     this.enter('windup')
     this.hitPlayer = false
     sound.warn()
@@ -265,25 +330,26 @@ export class Monster implements Target {
       this.cancel = this.hooks.effects.telegraph('line', { ...this.flat() }, angle, { length: 10, width: 1.9 }, stats.windup)
     } else if (stats.style === 'ranged') this.cancel = this.hooks.effects.telegraph('circle', { x: player.position.x, z: player.position.z }, 0, { length: 0.9, width: 0 }, stats.windup)
     else {
-      this.yaw = angle
+      if (stats.trait !== 'guard') this.yaw = angle
       this.cancel = this.hooks.effects.telegraph('circle', this.blow(), 0, { length: stats.area, width: 0 }, stats.windup)
     }
   }
   /** Centro do golpe corpo a corpo: um pouco à frente da criatura. */
   private blow(): Point {
-    const ahead = CREATURES[this.kind].ahead
+    const { ahead } = this.stats
     return { x: this.position.x + Math.sin(this.yaw) * ahead, z: this.position.z + Math.cos(this.yaw) * ahead }
   }
   private flat = (): Point => ({ x: this.position.x, z: this.position.z })
 
   private release(player: Player, shots: Shot[], scene: THREE.Object3D): void {
-    const stats = CREATURES[this.kind]
+    const { stats } = this
     this.enter('strike')
     if (stats.style === 'melee') {
       const at = this.blow()
       this.hooks.effects.ring(at, stats.area, 0xffb45a)
       this.hooks.effects.burst(new THREE.Vector3(at.x, height(at.x, at.z) + 0.2, at.z), 0xa8845c, 14, { speed: 3 + stats.area, size: 0.09, bright: 0.9 })
       sound.heavy()
+      if (stats.trait === 'sticky') this.hooks.pool(at)
       if (Math.hypot(at.x - player.position.x, at.z - player.position.z) < stats.area + 0.3) this.touch(player)
     } else if (stats.style === 'ranged') {
       const start = this.position.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.5, 1.05, Math.cos(this.yaw) * 0.5))
@@ -301,6 +367,8 @@ export class Monster implements Target {
     if (player.receive(CREATURES[this.kind].damage, this.position) === 'parried') this.stagger()
   }
   private respawn(): void {
+    this.provoked = false
+    this.evadeWait = 0
     this.hp = CREATURES[this.kind].hp
     this.position.set(this.home.x, height(this.home.x, this.home.z), this.home.z)
     this.body.revive?.()
@@ -320,9 +388,16 @@ export class Bestiary {
   readonly group = new THREE.Group()
   readonly monsters: Monster[] = []
   private shots: Shot[] = []
+  private pools: (Point & { life: number })[] = []
   private readonly hooks: Hooks
-  constructor(hooks: Hooks) {
-    this.hooks = hooks
+  constructor(hooks: Omit<Hooks, 'pool'>) {
+    this.hooks = {
+      ...hooks,
+      pool: ({ x, z }) => {
+        this.pools.push({ x, z, life: POOL.life })
+        hooks.effects.puddle({ x, z }, POOL.r, POOL.life)
+      },
+    }
   }
 
   spawn(kind: CreatureId, home: Point, yaw?: number): void {
@@ -336,14 +411,19 @@ export class Bestiary {
     let hits = 0
     for (const m of this.monsters) {
       if (!m.alive || !inArc(player, strike, m)) continue
-      m.hurt(strike.damage, strike, player.position)
-      hits++
+      if (m.hurt(strike.damage, strike, player.position)) hits++
     }
     return hits
   }
 
   update(dt: number, player: Player): void {
     for (const monster of this.monsters) monster.update(dt, player, this.shots, this.group)
+    this.pools = this.pools.filter((pool) => {
+      pool.life -= dt
+      const { x, z } = player.position
+      if (Math.hypot(x - pool.x, z - pool.z) < POOL.r && !inHaven(x, z)) player.mired = 0.2
+      return pool.life > 0
+    })
     this.shots = this.shots.filter((shot) => {
       shot.life -= dt
       shot.velocity.y -= 1.5 * dt

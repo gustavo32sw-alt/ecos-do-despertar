@@ -82,6 +82,10 @@ export const GLADE = { ...PLACES.safe_glade, r: 8.5 }
 /** Para onde a abertura entre as pedras olha: a trilha do cristal. */
 export const GLADE_DOOR = Math.atan2(at(80, 195).x - GLADE.x, at(80, 195).z - GLADE.z)
 export const inGlade = (x: number, z: number): boolean => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r
+/** Lago raso na mata, a leste da bifurcação: a toca dos Barrolhos. */
+export const POND = { ...at(112, 146), r: 6 }
+const POND_LEVEL = 1.6
+export const inPond = (x: number, z: number): boolean => Math.hypot(x - POND.x, z - POND.z) < POND.r
 /** Mercado das Sombras: um vão na serra a sudoeste, atrás do estábulo. */
 export const MARKET = { ...PLACES.shadow_market, r: 11 }
 export const MARKET_MOUTH = at(-78, -60)
@@ -210,7 +214,9 @@ export function height(x: number, z: number): number {
   const cliff = smoothstep(0, 4, edge) * nearMouth(x, z) * 10
   const paved = smoothstep(5, 0, ruinEdge(x, z)) * smoothstep(4, 16, climb(x, z))
   const flat = smoothstep(GLADE.r + 11, GLADE.r + 3, Math.hypot(x - GLADE.x, z - GLADE.z))
-  return ((rolling + rise) * (1 - paved) + RUIN_LEVEL * paved) * (1 - flat) + GLADE_LEVEL * flat + ridge + cliff
+  const shore = smoothstep(POND.r + 8, POND.r + 2, Math.hypot(x - POND.x, z - POND.z))
+  const ground = ((rolling + rise) * (1 - paved) + RUIN_LEVEL * paved) * (1 - flat) + GLADE_LEVEL * flat
+  return ground * (1 - shore) + POND_LEVEL * shore + ridge + cliff
 }
 
 export type Area = 'Valebruma' | 'Floresta dos Sussurros' | 'Mina de Pedraluz' | 'Ruínas de Kael’Thar' | 'Clareira segura' | 'Mercado das Sombras'
