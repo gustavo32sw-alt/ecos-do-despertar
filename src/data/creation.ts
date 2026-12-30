@@ -1,5 +1,7 @@
 /** Tudo o que o jogador escolhe ao criar o personagem. Só entra aqui o que já funciona no jogo. */
 
+import { WEAPONS, type WeaponId } from './recipes.ts'
+
 /** Corpos jogáveis; mudam só a aparência. */
 export const BODIES = ['viajante', 'viajante_f', 'goblin', 'samurai'] as const
 export type BodyId = (typeof BODIES)[number]
@@ -15,31 +17,71 @@ export const outfits = (race: RaceId, gender: Gender): BodyId[] => (race === 'go
 export const OUTFITS: Record<BodyId, string> = { viajante: 'Viajante', viajante_f: 'Viajante', goblin: 'Goblin', samurai: 'Samurai' }
 export const raceOf = (body: BodyId): RaceId => (body === 'goblin' ? 'goblin' : 'human')
 
-/** Multiplicadores sobre o Espadachim, que é a medida do jogo. */
-export type Class = { name: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number }
+/** O que a classe empunha. A arma forjada empresta força e cor; a forma é sempre a da classe. */
+export type Arm = 'blade' | 'katana' | 'bow' | 'staff'
+export const ARMS: Record<Arm, { light: [name: string, tag: string, text: string]; heavy: [name: string, tag: string, text: string]; names?: Record<WeaponId, string> }> = {
+  blade: {
+    light: ['Sequência leve', 'Combo 3x', 'Três golpes encadeados; o terceiro causa maior impacto. Esquivar cancela a animação.'],
+    heavy: ['Golpe pesado', '26 VIG · Quebra', 'Golpe carregado que interrompe ataques inimigos.'],
+  },
+  katana: {
+    light: ['Sequência leve', 'Combo 3x', 'Três cortes encadeados; o terceiro causa maior impacto. Esquivar cancela a animação.'],
+    heavy: ['Corte pesado', '26 VIG · Quebra', 'Corte carregado que interrompe ataques inimigos.'],
+    names: { travel: 'Katana de viagem', pedraluz: 'Katana de Pedraluz', arcane: 'Katana Arcanista', guardian: 'Katana do Guardião' },
+  },
+  bow: {
+    light: ['Disparo', '15 m', 'Uma flecha no inimigo mais perto da mira da câmera.'],
+    heavy: ['Flecha perfurante', '26 VIG · Quebra', 'Atravessa todos os inimigos em linha e interrompe ataques.'],
+    names: { travel: 'Arco de viagem', pedraluz: 'Arco de Pedraluz', arcane: 'Arco Arcanista', guardian: 'Arco do Guardião' },
+  },
+  staff: {
+    light: ['Orbe', '13 m', 'Um orbe de Essência no inimigo mais perto da mira da câmera.'],
+    heavy: ['Explosão arcana', '26 VIG · Área', 'O orbe estoura no impacto e acerta todos em volta.'],
+    names: { travel: 'Cajado de viagem', pedraluz: 'Cajado de Pedraluz', arcane: 'Cajado Arcanista', guardian: 'Cajado do Guardião' },
+  },
+}
+
+/** Multiplicadores sobre o Espadachim, que é a medida do jogo. `focus`: ritmo da Essência; `answer`: força do golpe após esquivar ou aparar. */
+export type Class = { arm: Arm; focus?: number; answer?: number; name: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number }
 export const CLASSES = {
   espadachim: {
-    name: 'Espadachim', text: 'Velocidade e sequências.',
-    skill: 'Mão leve', effect: 'Os golpes e passos mais rápidos das três classes.',
+    arm: 'blade', name: 'Espadachim', text: 'Velocidade e sequências.',
+    skill: 'Mão leve', effect: 'A sequência de golpes mais rápida com lâmina.',
     hp: 1, pace: 1, move: 1, light: 1, heavy: 1, guard: 1, parry: 1,
   },
   guardiao: {
-    name: 'Guardião', text: 'Defesa. Leva escudo.',
+    arm: 'blade', name: 'Guardião', text: 'Defesa. Leva escudo.',
     skill: 'Muralha', effect: '+25% de vida, defender gasta metade do Vigor e aparar é mais fácil. Bate 10% mais fraco.',
     hp: 1.25, pace: 0.92, move: 0.95, light: 0.9, heavy: 0.9, guard: 0.5, parry: 1.4,
   },
   vanguarda: {
-    name: 'Vanguarda', text: 'Impacto. Usa uma lâmina maior.',
+    arm: 'blade', name: 'Vanguarda', text: 'Impacto. Usa uma lâmina maior.',
     skill: 'Quebra-linha', effect: 'O golpe pesado bate 35% mais forte e os leves, 20%. Ataca mais devagar.',
     hp: 1.1, pace: 0.84, move: 0.95, light: 1.2, heavy: 1.35, guard: 1.2, parry: 1,
   },
+  samurai: {
+    arm: 'katana', answer: 1.6, name: 'Samurai', text: 'Leitura e precisão. Usa katana.',
+    skill: 'Contra-corte', effect: 'Esquivar ou aparar na hora certa deixa o próximo golpe 60% mais forte por 3 segundos. 5% menos vida.',
+    hp: 0.95, pace: 0.97, move: 1, light: 1, heavy: 1.1, guard: 1, parry: 1.2,
+  },
+  arqueiro: {
+    arm: 'bow', name: 'Arqueiro', text: 'Distância e mobilidade. Usa arco.',
+    skill: 'Pés leves', effect: 'Anda 8% mais rápido e atira a até 15 metros. 12% menos vida e defesa mais cara.',
+    hp: 0.88, pace: 1, move: 1.08, light: 1, heavy: 1, guard: 1.3, parry: 0.9,
+  },
+  arcano: {
+    arm: 'staff', focus: 2, name: 'Arcano', text: 'Magia em área. Usa cajado.',
+    skill: 'Fluxo', effect: 'A Essência volta duas vezes mais rápido e a skill recarrega na metade do tempo. 18% menos vida.',
+    hp: 0.82, pace: 1, move: 1, light: 1, heavy: 0.9, guard: 1.3, parry: 0.9,
+  },
 } satisfies Record<string, Class>
 export type ClassId = keyof typeof CLASSES
+export const weaponName = (weapon: WeaponId, role: ClassId): string => ARMS[CLASSES[role].arm].names?.[weapon] ?? WEAPONS[weapon].name
 
 /** Essência nativa: a skill da tecla de Essência. `color` tinge os efeitos. */
 export type Essence = { name: string; skill: string; text: string; art: 'skill_essence' | 'skill_life' | 'skill_stone'; color: number }
 export const ESSENCES = {
-  flame: { name: 'Chama', skill: 'Centelha', text: 'Incendeia a lâmina: o próximo golpe causa dano extra e queima.', art: 'skill_essence', color: 0xff8a3a },
+  flame: { name: 'Chama', skill: 'Centelha', text: 'Incendeia a arma: o próximo ataque causa dano extra e queima.', art: 'skill_essence', color: 0xff8a3a },
   life: { name: 'Vida', skill: 'Pulso Vital', text: 'Recupera 18% da vida na hora.', art: 'skill_life', color: 0x7dffb0 },
   stone: { name: 'Terra', skill: 'Pele de Pedra', text: 'Por 6 segundos, os golpes tiram 40% menos vida.', art: 'skill_stone', color: 0xe0b878 },
 } satisfies Record<string, Essence>
@@ -69,6 +111,15 @@ export const HAIRS: (Tone & { light: string; dark: string })[] = [
   { name: 'Rosa', color: '#d9809f', light: '#f2abc2', dark: '#b05f7e' },
   { name: 'Verde', color: '#3f7a58', light: '#62a37c', dark: '#2c5a40' },
   { name: 'Terra', color: '#382b25', light: '#574036', dark: '#2a201b' },
+  { name: 'Branco', color: '#e9e6e0', light: '#ffffff', dark: '#bdb8b2' },
+  { name: 'Azul', color: '#3f7fc4', light: '#74aee6', dark: '#2c5c94' },
+  { name: 'Violeta', color: '#7a55a8', light: '#a582d1', dark: '#593b80' },
+  { name: 'Vermelho', color: '#a8232f', light: '#d64a4f', dark: '#7a1822' },
+]
+/** O primeiro é o original da textura. */
+export const EYES: Tone[] = [
+  { name: 'Cinza', color: '#8d9896' }, { name: 'Castanho', color: '#8a5128' }, { name: 'Mel', color: '#d6952c' }, { name: 'Verde', color: '#3fa65a' },
+  { name: 'Azul', color: '#3486dc' }, { name: 'Violeta', color: '#9159d8' }, { name: 'Vermelho', color: '#d8323c' }, { name: 'Rosa', color: '#e8649c' },
 ]
 /** Penteados soltos ficam em cabelo_<id>.glb; ver tools/personagens. O do goblin só existe no próprio corpo. */
 export const STYLES = { solto: 'Solto', liso: 'Curto', longo: 'Longo', rabo: 'Rabo de cavalo', coque: 'Coque' }
@@ -80,7 +131,7 @@ export const OWN_HAIR: Record<BodyId, { style: StyleId; hair: number }> = {
 export const stylesFor = (body: BodyId): StyleId[] => (body === 'goblin' ? ['coque'] : ['solto', 'liso', 'longo', 'rabo'])
 
 /** Altura em relação ao modelo; a colisão não muda, por isso a faixa é curta. */
-export const SIZE = { min: 0.9, max: 1.1 }
-export type Look = { size: number; skin: number; style: StyleId; hair: number }
-export const defaultLook = (body: BodyId): Look => ({ size: 1, skin: 0, ...OWN_HAIR[body] })
+export const SIZE = { min: 0.85, max: 1.15 }
+export type Look = { size: number; skin: number; eyes: number; style: StyleId; hair: number }
+export const defaultLook = (body: BodyId): Look => ({ size: 1, skin: 0, eyes: 0, ...OWN_HAIR[body] })
 export type Choice = { gender: Gender; body: BodyId; class: ClassId; essence: EssenceId; look: Look }

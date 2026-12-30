@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { current, deliver, delivery, emit, side, tracked, wanted, ways, touchSeal, type Seal } from '../src/game/quests.ts'
 import { addItem, campFits, count, craft, gainXp, maxHp, newGame, packCamp, parseSave, pitchCamp, type GameState } from '../src/game/state.ts'
-import { HAIRS, RACES, SIZE, SKINS, defaultLook, outfits, raceOf, stylesFor, type Choice, type RaceId } from '../src/data/creation.ts'
+import { ARMS, CLASSES, EYES, HAIRS, RACES, SIZE, SKINS, defaultLook, outfits, raceOf, stylesFor, weaponName, type Choice, type RaceId } from '../src/data/creation.ts'
 import { THANKS } from '../src/data/dialogue.ts'
 import { QUESTS, type Objective } from '../src/data/quests.ts'
 import { RECIPES, type Recipe } from '../src/data/recipes.ts'
@@ -286,14 +286,14 @@ test('runa só vale com encaixe, e o save não equipa o que não existe', () => 
 })
 
 test('criação: escolhas voltam do save, valor ruim vira o inicial e save antigo continua valendo', () => {
-  const choice: Choice = { gender: 'f', body: 'goblin', class: 'guardiao', essence: 'stone', look: { size: 1.06, skin: 3, style: 'coque', hair: 4 } }
+  const choice: Choice = { gender: 'f', body: 'goblin', class: 'guardiao', essence: 'stone', look: { size: 1.06, skin: 3, eyes: 4, style: 'coque', hair: 4 } }
   const state = newGame('Nim', choice)
   assert.equal(state.hp, 125)
   assert.deepEqual(parseSave(JSON.stringify(state)), state)
 
-  const broken = parseSave(JSON.stringify({ ...state, body: 'viajante_f', class: 'constructor', essence: 7, look: { size: 9, skin: 99, style: 'coque', hair: -3 } }))
+  const broken = parseSave(JSON.stringify({ ...state, body: 'viajante_f', class: 'constructor', essence: 7, look: { size: 9, skin: 99, eyes: 99, style: 'coque', hair: -3 } }))
   assert.deepEqual([broken.gender, broken.class, broken.essence], ['f', 'espadachim', 'flame'])
-  assert.deepEqual(broken.look, { size: SIZE.max, skin: SKINS.human.length - 1, style: 'rabo', hair: 0 })
+  assert.deepEqual(broken.look, { size: SIZE.max, skin: SKINS.human.length - 1, eyes: EYES.length - 1, style: 'rabo', hair: 0 })
 
   const old = parseSave(JSON.stringify({ version: 1, name: 'Antigo', body: 'samurai', essence: 'flame', level: 3, hp: 124 }))
   assert.deepEqual([old.class, old.hp, maxHp(old)], ['espadachim', 124, 124])
@@ -305,4 +305,20 @@ test('criação: toda combinação tem traje, penteado e cor de verdade', () => 
     assert.equal(raceOf(body), race)
     assert.ok(stylesFor(body).includes(style) && HAIRS[hair] && SKINS[race][skin])
   }
+})
+
+test('classes: as novas entram com arma própria, vida coerente e voltam do save', () => {
+  assert.deepEqual([CLASSES.arqueiro.arm, CLASSES.arcano.arm, CLASSES.samurai.arm], ['bow', 'staff', 'katana'])
+  for (const id of ['samurai', 'arqueiro', 'arcano'] as const) {
+    const state = newGame('Teste', { class: id })
+    assert.equal(parseSave(JSON.stringify(state)).class, id)
+    assert.ok(state.hp < 100)
+    assert.ok(ARMS[CLASSES[id].arm].names)
+  }
+  assert.equal(weaponName('pedraluz', 'arqueiro'), 'Arco de Pedraluz')
+  assert.equal(weaponName('pedraluz', 'guardiao'), 'Espada de Pedraluz')
+})
+test('save de antes da cor dos olhos abre com o olho original', () => {
+  const { eyes: _, ...look } = defaultLook('viajante')
+  assert.equal(parseSave(JSON.stringify({ version: 1, name: 'Antigo', body: 'viajante', look })).look.eyes, 0)
 })

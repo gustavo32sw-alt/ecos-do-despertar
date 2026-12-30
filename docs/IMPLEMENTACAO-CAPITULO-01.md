@@ -45,10 +45,10 @@
 
 ## Criação de personagem em três passos (30/12/2026)
 
-1. Nome e gênero. 2. Raça (Humano, Goblin), classe e skill de Essência. 3. Traje, tamanho, cor da pele, penteado e cor do cabelo.
+1. Nome e gênero. 2. Raça (Humano, Goblin), classe e skill de Essência. 3. Traje, altura, cor da pele, dos olhos, penteado e cor do cabelo.
 
 - Dados em `src/data/creation.ts`. Classe nova = uma entrada em `CLASSES`; Essência nova = uma entrada em `ESSENCES` mais o efeito em `Player`.
-- Classes prontas: Espadachim (a medida), Guardião (escudo, +25% de vida, defesa pela metade do Vigor) e Vanguarda (lâmina maior, pesado +35%, mais lenta). Arqueiro, Conjurador, Curandeiro e Necromante não existem ainda e a tela diz isso.
+- Classes prontas: Espadachim (a medida), Guardião (escudo, +25% de vida, defesa pela metade do Vigor) e Vanguarda (lâmina maior, pesado +35%, mais lenta). Samurai, Arqueiro e Arcano entraram em 30/12 (abaixo). Curandeiro e Necromante não existem ainda e a tela diz isso.
 - Essências prontas: Chama/Centelha, Vida/Pulso Vital (18% da vida) e Terra/Pele de Pedra (6 s, 40% menos dano). Geada, Vento e Sombra não existem ainda.
 - Os números de classe e Essência são chute meu, sem teste de equilíbrio com gente jogando.
 - Save antigo continua valendo: vira Espadachim com a aparência original do corpo.
@@ -60,6 +60,14 @@
 - Javali de Musgo: investida longa, fica exposto depois. Gota de Seiva: deixa uma poça que tira 55% do passo por 6 s; esquivar escapa. Besouro Cogumelo: na frente, golpe leve causa 20%; o pesado ou o flanco passam. Lebre de Espinhos: foge por uns 3 s e revida. Barrolho: espera enterrado no lago e recupera 5 de vida por segundo na água. Raposa de Pedra: salta do primeiro golpe, a cada 3,4 s.
 - São 14 na floresta. Contam como criatura na patrulha da Q08. Lago novo em (112, 146), a leste da bifurcação; as outras árvores não mudaram de lugar.
 - Corpos em `src/entities/forest-bodies.ts`, provisórios até chegar a prancha aprovada. Números e textos são proposta.
+
+## Samurai, Arqueiro e Arcano (30/12/2026)
+
+- Samurai: katana; esquivar ou aparar um ataque deixa o próximo golpe 60% mais forte por 3 s. Arqueiro: flecha a até 15 m, pesado atravessa a linha. Arcano: orbe a até 13 m, pesado estoura em 2,6 m; Essência volta duas vezes mais rápido.
+- Quem atira mira no alvo mais perto do centro da câmera. Parede e borda do mapa param o tiro. De dentro de um abrigo, tiro só acerta boneco de treino.
+- A arma forjada mantém força e custo, e toma a forma da classe (`ARMS` em `src/data/creation.ts`): a Espada de Pedraluz vira Arco de Pedraluz. Modelos do arco, da katana e do cajado feitos em código, provisórios.
+- Criação: oito cores de olho, quatro cores de cabelo novas, altura de 85% a 115%, abas para pular entre os passos. Em tela estreita o painel fica embaixo e o personagem aparece.
+- Verificado no navegador: cada classe venceu javali, besouro, raposa, goblin e lobo com jogador simulado e vida reposta. Números são proposta. Flecha e orbe ferem o Tharok; **falta** jogar a luta inteira com as classes novas.
 
 ## Desempenho e visual (30/12/2026)
 

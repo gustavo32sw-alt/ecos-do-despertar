@@ -3,6 +3,7 @@ import type { ItemId } from '../data/items.ts'
 export type ArtId =
   | ItemId
   | 'sword_travel'
+  | 'bow_travel'
   | 'coin'
   | 'crest'
   | 'skill_attack'
@@ -839,6 +840,21 @@ const PAINTERS: Record<ArtId, Painter> = {
     })
     g.restore()
     spark4(g, 69, 25, 5, 5, '#f5deff')
+  },
+
+  bow_travel(g) {
+    filigreeRing(g, 'rgba(162, 178, 202, 0.25)', 38)
+    g.save()
+    g.translate(50, 50)
+    g.rotate(0.76)
+    g.lineCap = 'round'
+    g.strokeStyle = '#efe6cf'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(10, -40); g.lineTo(10, 40); g.stroke()
+    g.strokeStyle = lin(g, -14, 0, 12, 0, [[0, '#c98a52'], [1, '#6b3f25']]); g.lineWidth = 6.5
+    g.beginPath(); g.moveTo(10, -40); g.quadraticCurveTo(-28, 0, 10, 40); g.stroke()
+    g.strokeStyle = '#dcae4c'; g.lineWidth = 8; g.beginPath(); g.moveTo(-9, -6); g.lineTo(-9, 6); g.stroke()
+    g.strokeStyle = '#d9c39a'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(28, 0); g.lineTo(-30, 0); g.stroke()
+    facet(g, [[-41, 0], [-28, -6], [-28, 6]], '#eef4fb')
+    g.restore()
   },
 
   sword_travel(g) {

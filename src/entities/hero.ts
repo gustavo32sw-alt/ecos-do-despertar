@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { HAIRS, OWN_HAIR, SKINS, type BodyId, type Choice } from '../data/creation.ts'
+import { CLASSES, EYES, HAIRS, OWN_HAIR, SKINS, type Arm, type BodyId, type Choice } from '../data/creation.ts'
 import { dyed, instantiate, skin, type CharacterName, type ModelName } from '../engine/assets.ts'
 import { Sculpt, toon, tube, v } from '../engine/sculpt.ts'
-import { weaponModel } from './item-models.ts'
+import type { WeaponId } from '../data/recipes.ts'
+import { bow, katana, staff, weaponModel } from './item-models.ts'
 import { PoseBlend, type BoneName, type Pose } from './poses.ts'
 
 const DOWN = v(0, -1, 0)
@@ -20,17 +21,19 @@ type Rgb = [number, number, number]
 const rgb = (hex: string): Rgb => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)) as Rgb
 const tones = (hair: number) => [HAIRS[hair].color, HAIRS[hair].light, HAIRS[hair].dark]
 /** Verdes da pele do goblin na paleta dele; cada um guarda a sua sombra ao mudar de tom. */
+const GOBLIN_IRIS = '#477c43'
 const GOBLIN_SKIN = ['#96b95b', '#8cb254', '#779c46', '#88ac50']
 
 /** Paleta do corpo com cabelo (e pele, no goblin) nas cores escolhidas. */
-function paletteOf(body: BodyId, { skin: tone, hair }: Choice['look']): THREE.Material {
+function paletteOf(body: BodyId, { skin: tone, hair, eyes }: Choice['look']): THREE.Material {
   const own = OWN_HAIR[body].hair
   const swaps: [Rgb, Rgb][] = tones(own).map((from, i) => [rgb(from), rgb(tones(hair)[i])])
   if (body === 'goblin') {
+    if (eyes) swaps.push([rgb(GOBLIN_IRIS), rgb(EYES[eyes].color)])
     const [from, to] = [rgb(SKINS.goblin[0].color), rgb(SKINS.goblin[tone].color)]
     for (const shade of GOBLIN_SKIN) swaps.push([rgb(shade), rgb(shade).map((x, k) => (x * to[k]) / from[k]) as Rgb])
   }
-  return dyed(`paleta_${body}.png`, `${hair} ${body === 'goblin' && tone}`, (px) => {
+  return dyed(`paleta_${body}.png`, `${hair} ${body === 'goblin' && `${tone} ${eyes}`}`, (px) => {
     for (let i = 0; i < px.length; i += 4) {
       const swap = swaps.find(([from]) => from.every((x, k) => px[i + k] === x))
       if (swap) px.set(swap[1], i)
@@ -48,15 +51,28 @@ function strandsOf(hair: number): THREE.Material {
   }
   return strands.get(hair)!
 }
-/** Pele humana em outro tom. Só os pixels quentes mudam: olhos e roupa de baixo são neutros na textura. */
-function skinOf(tone: number): THREE.Material {
-  if (!tone) return skin('personagem_base.webp')
-  const [from, to] = [rgb(SKINS.human[0].color), rgb(SKINS.human[tone].color)]
-  return dyed('personagem_base.webp', String(tone), (px) => {
-    for (let i = 0; i < px.length; i += 4) {
-      const warm = Math.min(1, Math.max(0, (px[i] - px[i + 2] - 8) / 20))
-      if (warm) for (let k = 0; k < 3; k++) px[i + k] *= 1 + warm * (to[k] / from[k] - 1)
+/** Onde fica cada íris nas texturas de pele: centro e raio em pixels. */
+const IRISES = [[1490.5, 707, 16.5, 18], [147.5, 1251.5, 14.7, 15.8]]
+/** Pele em outro tom e olhos em outra cor. No goblin, os olhos são modelados e vêm da paleta. */
+function skinOf(race: 'human' | 'goblin', { skin: tone, eyes }: Pick<Choice['look'], 'skin' | 'eyes'>): THREE.Material {
+  const name = race === 'goblin' ? 'personagem_goblin.webp' : 'personagem_base.webp'
+  if (!tone && (!eyes || race === 'goblin')) return skin(name)
+  const [from, to, iris] = [rgb(SKINS[race][0].color), rgb(SKINS[race][tone].color), rgb(EYES[eyes].color)]
+  return dyed(name, `${tone} ${race === 'human' && eyes}`, (px) => {
+    // Só os pixels de pele mudam: olhos e roupa de baixo são neutros na textura.
+    if (tone) for (let i = 0; i < px.length; i += 4) {
+      const flesh = Math.min(1, Math.max(0, (px[i + (race === 'goblin' ? 1 : 0)] - px[i + 2] - 8) / 20))
+      if (flesh) for (let k = 0; k < 3; k++) px[i + k] *= 1 + flesh * (to[k] / from[k] - 1)
     }
+    const width = Math.sqrt(px.length / 4)
+    if (eyes && race === 'human') for (const [cx, cy, rx, ry] of IRISES)
+      for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1) continue
+        const i = (y * width + x) * 4
+        const light = (px[i] + px[i + 1] + px[i + 2]) / 3
+        // Brilho e branco do olho ficam; a pupila continua escura.
+        if (light < 215) for (let k = 0; k < 3; k++) px[i + k] = iris[k] * (light / 165) ** 0.75
+      }
   })
 }
 
@@ -70,6 +86,9 @@ export class Hero {
   /** Ponto da empunhadura: a arma e a chama da Centelha ficam presas aqui. */
   readonly grip = new THREE.Group()
   readonly blend = new PoseBlend()
+  /** O que está na mão direita; vazio para o arco, que fica na esquerda. */
+  weapon: THREE.Object3D = new THREE.Group()
+  private bow?: ReturnType<typeof bow>
   private bones = new Map<string, THREE.Object3D>()
   private align = new Map<string, THREE.Quaternion>()
   private hipHeight: number
@@ -81,7 +100,7 @@ export class Hero {
     const body = instantiate(model, (name) => {
       if (name === 'cabelo' && !ownHair) return undefined
       if (name !== 'pele') return who ? paletteOf(who.body, who.look) : skin(`paleta_${model}.png`)
-      return model === 'goblin' ? skin('personagem_goblin.webp') : skinOf(who?.look.skin ?? 0)
+      return skinOf(model === 'goblin' ? 'goblin' : 'human', who?.look ?? { skin: 0, eyes: 0 })
     })
     this.group.add(body)
     body.updateMatrixWorld(true)
@@ -93,15 +112,7 @@ export class Hero {
 
     this.bones.get('RightHand')!.add(this.grip)
     if (prop === 'sword') {
-      if (model === 'samurai') {
-        const katana = new Sculpt(false)
-          .add(tube([v(0, 0, -0.19), v(0, 0, 0.06)], [0.023, 0.023], 8), 0x252728)
-          .add(new THREE.CylinderGeometry(0.056, 0.056, 0.018, 10), 0x77766e, { at: [0, 0, 0.06], rot: [Math.PI / 2, 0, 0] })
-          .add(tube([v(0, 0, 0.07), v(0.006, 0, 0.43), v(0.028, 0, 0.78), v(0.055, 0, 0.94)], [0.023, 0.018, 0.012, 0.002], 8), 0xc6ced0)
-        this.grip.add(katana.mesh())
-      } else {
-        this.grip.add(weaponModel('travel'))
-      }
+      this.hold(who ? CLASSES[who.class].arm : 'blade', 'travel', model === 'samurai')
     } else if (prop === 'hammer') {
       this.grip.add(new Sculpt(false).add(tube([v(0, 0, -0.12), v(0, 0, 0.34)], [0.016, 0.018], 6), 0x6d452e).box(0.1, 0.2, 0.1, 0x5a6172, { at: [0, 0, 0.36] }).mesh())
     } else if (prop === 'staff') {
@@ -136,8 +147,27 @@ export class Hero {
       shield.position.set(0.075, -0.13, 0).applyQuaternion(upright)
       this.bones.get('LeftLowerArm')!.add(shield)
     }
-    if (who.class === 'vanguarda') this.grip.children[0].scale.multiplyScalar(BIG_BLADE)
+    if (who.class === 'vanguarda') this.weapon.scale.multiplyScalar(BIG_BLADE)
     this.group.scale.setScalar(who.look.size)
+  }
+
+  /** Põe na mão a arma da classe, com a força da que está equipada. */
+  hold(arm: Arm, id: WeaponId, samurai = false): void {
+    this.weapon.removeFromParent()
+    this.bow?.group.removeFromParent()
+    this.bow = undefined
+    this.weapon = arm === 'bow' ? new THREE.Group() : arm === 'staff' ? staff(id) : arm === 'katana' || (samurai && id === 'travel') ? katana(id) : weaponModel(id)
+    this.grip.add(this.weapon)
+    if (arm !== 'bow') return
+    this.bow = bow(id)
+    const upright = this.align.get('LeftHand')!.clone().invert()
+    this.bow.group.quaternion.copy(upright)
+    this.bow.group.position.set(0, -0.08, 0).applyQuaternion(upright)
+    this.bones.get('LeftHand')!.add(this.bow.group)
+  }
+  /** Corda do arco, de solta (0) a esticada (1). */
+  draw(amount: number): void {
+    this.bow?.pull(amount)
   }
 
   apply(pose: Pose, dt: number, speed = 16): void {

@@ -14,7 +14,7 @@ export const RECIPES = {
   greatsword: { name: 'Montante do Guardião', text: '35% mais dano; skill de Essência custa 40 pontos.', needs: { iron_ore: 6, bark_plate: 3, thorn_antler: 2 }, gives: 'greatsword_guardian', once: true },
   kit: { name: 'Suprimentos da expedição', text: 'Ganchos, cunhas e um lampião de Pedraluz. Conta como a sua parte nos preparativos.', needs: { iron_ore: 4, pedraluz: 1, wood: 3 }, gives: 'expedition_kit', once: true, quest: 'Q08' },
   bindings: { name: 'Amarras de Pedraluz', text: 'Com elas a expedição contém Tharok sem que você precise enfrentá-lo.', needs: { iron_ore: 4, pedraluz: 3, wood: 4 }, gives: 'root_bindings', once: true, quest: 'Q09' },
-  sword: { name: 'Espada de Pedraluz', text: 'Fio de ferro com veio de Pedraluz. Bate 20% mais forte e a skill de Essência custa menos.', needs: { iron_ore: 3, pedraluz: 4, wood: 2 }, gives: 'sword_pedraluz', once: true },
+  sword: { name: 'Espada de Pedraluz', text: 'Fio de ferro com veio de Pedraluz. Bate 20% mais forte e a skill de Essência custa menos. Toma a forma da arma da sua classe.', needs: { iron_ore: 3, pedraluz: 4, wood: 2 }, gives: 'sword_pedraluz', once: true },
   socket: { name: 'Encaixe de Runa', text: 'Prende uma runa à sua espada, seja qual for. Enquanto não há joalheiro na vila, Boris mesmo instala.', needs: { iron_ore: 2, pedraluz: 2 }, gives: 'rune_socket', once: true },
   camp: { name: 'Kit de Acampamento do Viajante', text: 'Madeira, corda, couro, pedra e metal: tenda, leito e panela para levar nas costas.', needs: { wood: 5, vine_fiber: 2, wolf_pelt: 1, moss_shard: 2, iron_ore: 2 }, gives: 'camp_kit', once: true },
   order: { name: 'Encomenda de ferro', text: 'Boris compra minério para as ferramentas da vila.', needs: { iron_ore: 5 }, gold: 20 },

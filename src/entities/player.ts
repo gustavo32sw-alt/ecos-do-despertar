@@ -1,15 +1,15 @@
-import { weaponModel } from './item-models.ts'
+import { arrow, weaponTint } from './item-models.ts'
 import * as THREE from 'three'
 import { sound } from '../engine/audio.ts'
 import type { OrbitCamera } from '../engine/camera.ts'
 import type { Input } from '../engine/input.ts'
 import { glow } from '../engine/sculpt.ts'
 import type { Effects } from '../combat/effects.ts'
-import { CLASSES, ESSENCES } from '../data/creation.ts'
+import { CLASSES, ESSENCES, type Arm, type Class } from '../data/creation.ts'
 import { WEAPONS } from '../data/recipes.ts'
 import { maxHp, type GameState } from '../game/state.ts'
-import { resolve } from '../world/colliders.ts'
-import { height, smoothstep, type Point } from '../world/layout.ts'
+import { blocked, resolve } from '../world/colliders.ts'
+import { edgeDistance, height, smoothstep, type Point } from '../world/layout.ts'
 import { pickaxe } from '../world/mine.ts'
 import { BIG_BLADE, Hero } from './hero.ts'
 import { locomotion, sample, strideLength, type Pose } from './poses.ts'
@@ -17,11 +17,15 @@ import { locomotion, sample, strideLength, type Pose } from './poses.ts'
 export type Target = { position: THREE.Vector3; radius: number; alive: boolean; engaged: boolean }
 export type Strike = { damage: number; reach: number; arc: number; heavy: boolean; flame: boolean
   /** Runa da Raiz: prende o alvo. */
-  root: boolean }
+  root: boolean
+  /** Impacto longe do corpo: `reach` passa a contar deste ponto. */
+  at?: Point }
+type Shot = { mesh: THREE.Object3D; from: number; to: number; way: number; done: number; yaw: number; strike: Strike; hit: Set<Target>; pierce: boolean; blast: number; color: number }
 
 const STANCE: Pose = { hips: [0.08, -0.2, 0], thighR: [0.16, 0, -0.1], shinR: [0.35, 0, 0], thighL: [-0.42, 0, 0.1], shinL: [0.45, 0, 0], y: -0.07 }
 const LEFT_BACK: Pose = { armL: [0.5, 0, 0.55], foreL: [-0.8, 0, 0] }
-const COMBO: { time: number; hit: number; damage: number; arc: number; tilt: number; reverse: boolean; keys: [number, Pose][] }[] = [
+type Move = { time: number; hit: number; damage: number; arc: number; tilt: number; reverse: boolean; keys: [number, Pose][] }
+const COMBO: Move[] = [
   { time: 0.42, hit: 0.15, damage: 10, arc: 1.25, tilt: -0.25, reverse: false, keys: [
     [0, { ...STANCE, ...LEFT_BACK, chest: [0.05, -0.75, 0], armR: [0, -0.5, -1.45], foreR: [-0.5, 0, 0], hand: [0.7, 0, 0] }],
     [0.09, { ...STANCE, ...LEFT_BACK, chest: [0.05, -0.8, 0], armR: [0, -0.5, -1.5], foreR: [-0.4, 0, 0], hand: [0.8, 0, 0] }],
@@ -46,6 +50,22 @@ const HEAVY = { time: 0.95, hit: 0.48, keys: [
   [0.52, { ...STANCE, chest: [0.75, 0.15, 0], armR: [-0.7, 0, 0.15], foreR: [0, 0, 0], hand: [1.3, 0, 0], armL: [-0.6, 0, -0.2], foreL: [-0.4, 0, 0], thighL: [-1.15, 0, 0.1], shinL: [1.1, 0, 0], thighR: [0.7, 0, -0.1], shinR: [0.6, 0, 0], y: -0.32, cape: [1.2, 0, 0] }],
   [0.95, { ...STANCE, chest: [0.4, 0, 0], armR: [-0.5, 0, 0], foreR: [-0.2, 0, 0], hand: [1.1, 0, 0], y: -0.15 }],
 ] as [number, Pose][] }
+const DRAWN: Pose = { ...STANCE, chest: [0, -0.7, 0], head: [0, 0.6, 0], armL: [-1.5, 0, 0.7], foreL: [0, 0, 0], armR: [-1.5, 0, -1.15], foreR: [0, 0, 2.35] }
+const NOCK: Pose = { ...DRAWN, armR: [-1.35, 0, 0.35], foreR: [0, 0, 0.5] }
+const LOOSED: Pose = { ...DRAWN, armR: [-1.4, 0, -1.5], foreR: [0, 0, 1.3] }
+const SHOT: Move = { time: 0.64, hit: 0.36, damage: 12, arc: 0, tilt: 0, reverse: false, keys: [[0, NOCK], [0.1, NOCK], [0.32, DRAWN], [0.36, DRAWN], [0.44, LOOSED], [0.64, LOOSED]] }
+const PIERCE = { time: 1.05, hit: 0.7, keys: [[0, NOCK], [0.12, NOCK], [0.5, DRAWN], [0.7, DRAWN], [0.78, LOOSED], [1.05, LOOSED]] as [number, Pose][] }
+const GATHERED: Pose = { ...STANCE, chest: [-0.08, -0.45, 0], armR: [-0.35, 0, -0.5], foreR: [-1.3, 0, 0], hand: [0.4, 0, 0], armL: [-1.1, 0, 0.1], foreL: [-0.7, 0, 0] }
+const THRUST: Pose = { ...STANCE, chest: [0.15, 0.4, 0], armR: [-1.3, 0, 0.25], foreR: [-0.1, 0, 0], hand: [1.4, 0, 0], armL: [0.4, 0, 0.5], foreL: [-0.6, 0, 0] }
+const BOLT: Move = { time: 0.66, hit: 0.3, damage: 12, arc: 0, tilt: 0, reverse: false, keys: [[0, GATHERED], [0.18, GATHERED], [0.3, THRUST], [0.66, THRUST]] }
+/** Golpes de cada tipo de arma. Quem tem `shot` atira em vez de cortar. */
+const KITS: Record<Arm, { combo: Move[]; heavy: { time: number; hit: number; keys: [number, Pose][] }; shot?: { range: number; speed: number; blast: number } }> = {
+  blade: { combo: COMBO, heavy: HEAVY },
+  katana: { combo: COMBO, heavy: HEAVY },
+  bow: { combo: [SHOT, SHOT, SHOT], heavy: PIERCE, shot: { range: 15, speed: 30, blast: 0 } },
+  staff: { combo: [BOLT, BOLT, BOLT], heavy: HEAVY, shot: { range: 13, speed: 18, blast: 2.6 } },
+}
+const ANSWER_TIME = 3
 const GUARD: Pose = { ...STANCE, chest: [0.12, 0.25, 0], head: [0, -0.2, 0], armR: [-1.15, 0.35, 0.1], foreR: [-1.05, 0, 0], hand: [-0.2, 0, 1.15], armL: [-1.05, -0.3, 0], foreL: [-1.25, 0, 0], y: -0.12 }
 const GATHER: Pose = { hips: [0.35, 0, 0], chest: [0.5, 0, 0], armR: [-1.1, 0.3, 0], foreR: [-0.3, 0, 0], armL: [-1.2, -0.3, 0], foreL: [-0.3, 0, 0], thighL: [-1.5, 0, 0.1], shinL: [1.7, 0, 0], thighR: [0.1, 0, -0.1], shinR: [1.6, 0, 0], footR: [0.4, 0, 0], y: -0.4 }
 const MINING = { time: 1.15, hits: [0.42, 0.92], keys: [0, 0.5].flatMap((t): [number, Pose][] => [
@@ -84,6 +104,8 @@ export class Player {
   breath = 0
   /** Segundos com os pés presos na seiva. A esquiva sai dela sem perder passo. */
   mired = 0
+  /** Segundos em que o próximo golpe do Samurai sai mais forte. */
+  answer = 0
   guarding = false
   walking = false
   speed = 0
@@ -106,9 +128,11 @@ export class Player {
   private runeMark: THREE.Mesh
   private pick = pickaxe()
   private equipped = ''
-  private weaponViews = new Map<string, THREE.Object3D>()
+  private shots: Shot[] = []
   private mining = false
   private chips = 0
+  /** Alvo que a mira escolheu para o próximo tiro. */
+  private mark?: Target
   private readonly state: GameState
   private readonly effects: Effects
   private readonly camera: OrbitCamera
@@ -136,7 +160,13 @@ export class Player {
 
   /** Uma Essência ativa em volta do jogador: lâmina acesa ou pele de pedra. */
   get charged(): boolean {
-    return this.primed > 0 || this.ward > 0
+    return this.primed > 0 || this.ward > 0 || this.answer > 0
+  }
+  private get role(): Class {
+    return CLASSES[this.state.class]
+  }
+  private get kit() {
+    return KITS[this.role.arm]
   }
   get dodgeCost(): number {
     return this.breath > 0 ? COST.breath : COST.dodge
@@ -170,6 +200,22 @@ export class Player {
 
   /** Vira para o inimigo mais próximo à mão; sem ninguém, para onde o jogador aponta. */
   private aim(wish: THREE.Vector3, targets: Target[]): void {
+    this.mark = undefined
+    const { shot } = this.kit
+    if (shot) {
+      // Quem atira mira com a câmera: vale mais estar perto do centro dela do que perto do jogador.
+      let score = Infinity
+      for (const target of targets) {
+        const [dx, dz] = [target.position.x - this.position.x, target.position.z - this.position.z]
+        const distance = Math.hypot(dx, dz) - target.radius
+        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.camera.yaw), Math.cos(Math.atan2(dx, dz) - this.camera.yaw)))
+        if (!target.alive || distance > shot.range || (off > 0.6 && distance > 3)) continue
+        if (distance + off * 14 < score) [score, this.mark] = [distance + off * 14, target]
+      }
+      if (this.mark) this.face(this.mark.position)
+      else this.yaw = this.camera.yaw
+      return
+    }
     let best = 3.8
     let chosen: Target | undefined
     for (const target of targets) {
@@ -182,17 +228,18 @@ export class Player {
 
   update(dt: number, time: number, input: Input, targets: Target[]): void {
     const { state } = this
-    const role = CLASSES[state.class]
+    const { role, kit } = this
     this.clock += dt * (this.mode === 'heavy' && state.rune === 'root' ? ROOT_PACE : 1) * (this.mode === 'attack' || this.mode === 'heavy' ? role.pace : 1)
     this.calm += dt
     this.breath = Math.max(0, this.breath - dt)
     this.tired -= dt
-    this.essenceWait = Math.max(0, this.essenceWait - dt)
+    this.essenceWait = Math.max(0, this.essenceWait - dt * (role.focus ?? 1))
+    this.answer = Math.max(0, this.answer - dt)
     this.primed = Math.max(0, this.primed - dt)
     this.ward = Math.max(0, this.ward - dt)
     this.mired = Math.max(0, this.mired - dt)
     if (this.tired <= 0) this.stamina = Math.min(100, this.stamina + 26 * dt)
-    this.essence = Math.min(100, this.essence + 4 * dt)
+    this.essence = Math.min(100, this.essence + 4 * dt * (role.focus ?? 1))
     if (this.calm > 6 && this.mode !== 'dead') state.hp = Math.min(maxHp(state), state.hp + maxHp(state) * 0.05 * dt)
 
     const [f, s] = [Number(input.held('forward')) - Number(input.held('back')), Number(input.held('left')) - Number(input.held('right'))]
@@ -236,17 +283,20 @@ export class Player {
       if (this.guarding) pose = state.class === 'guardiao' ? SHIELD_GUARD : GUARD
     } else if (this.mode === 'attack' || this.mode === 'heavy') {
       const heavy = this.mode === 'heavy'
-      const move = heavy ? HEAVY : COMBO[this.combo]
+      const move = heavy ? kit.heavy : kit.combo[this.combo]
       pose = sample(move.keys, this.clock)
       snappy = 34
-      if (!this.struck && this.clock > move.hit - 0.05) targetSpeed = heavy ? 3.4 : 2.6
+      if (kit.shot && !this.struck) {
+        // Acompanha o alvo até soltar.
+        if (this.mark?.alive) this.face(this.mark.position)
+      } else if (!this.struck && this.clock > move.hit - 0.05) targetSpeed = heavy ? 3.4 : 2.6
       if (!this.struck && this.clock >= move.hit) {
         this.struck = true
         this.strike(heavy)
       }
       if (this.clock >= move.time) {
         const next = this.combo + 1
-        if (!heavy && this.buffered && next < COMBO.length) this.swing(next, wish, targets)
+        if (!heavy && this.buffered && next < kit.combo.length) this.swing(next, wish, targets)
         else this.enter('free')
       }
     } else if (this.mode === 'dodge') {
@@ -328,26 +378,18 @@ export class Player {
     this.body.apply(pose ? { ...pose, ...legs } : base, dt, snappy)
     this.body.group.position.copy(this.position)
     this.body.group.rotation.y = this.yaw
-    this.flame.visible = this.primed > 0
+    this.body.draw((this.mode === 'attack' || this.mode === 'heavy') && !this.struck ? smoothstep(0.1, (this.mode === 'heavy' ? kit.heavy : kit.combo[0]).hit - 0.05, this.clock) : 0)
+    this.fly(dt, targets)
+    this.flame.visible = this.primed > 0 && !kit.shot
     this.pick.visible = this.mining && this.mode === 'gather'
     if (this.equipped !== state.weapon) {
-      const old = this.body.grip.children[0]
-      if (old) this.body.grip.remove(old)
-      let next = this.weaponViews.get(state.weapon)
-      if (!next) {
-        // A arma inicial do Samurai é a katana que já vem com o corpo.
-        next = old && state.body === 'samurai' && state.weapon === 'travel' ? old : weaponModel(state.weapon)
-        if (next !== old && state.class === 'vanguarda') next.scale.multiplyScalar(BIG_BLADE)
-        this.weaponViews.set(state.weapon, next)
-      }
-      this.body.grip.add(next)
-      this.body.grip.children.splice(this.body.grip.children.indexOf(next), 1)
-      this.body.grip.children.unshift(next)
+      this.body.hold(role.arm, state.weapon, state.body === 'samurai')
+      if (state.class === 'vanguarda') this.body.weapon.scale.multiplyScalar(BIG_BLADE)
       this.equipped = state.weapon
     }
-    this.body.grip.children[0].visible = !this.pick.visible
-    this.vein.visible = state.weapon === 'pedraluz' && !this.pick.visible
-    this.runeMark.visible = !!state.rune && !this.pick.visible
+    this.body.weapon.visible = !this.pick.visible
+    this.vein.visible = state.weapon === 'pedraluz' && !kit.shot && !this.pick.visible
+    this.runeMark.visible = !!state.rune && role.arm !== 'bow' && !this.pick.visible
     if (this.ward > 0 && Math.random() < dt * 14) this.effects.burst(this.position.clone().setY(this.position.y + 0.3 + Math.random()), ESSENCES.stone.color, 1, { speed: 0.9, size: 0.07, bright: 1.3 })
     if (this.primed > 0) {
       this.flame.scale.set(1 + Math.random() * 0.8, 0.8 + Math.random() * 0.5, 1)
@@ -363,13 +405,20 @@ export class Player {
   }
 
   private strike(heavy: boolean): void {
-    const move = COMBO[this.combo]
+    const { role, kit } = this
+    const move = kit.combo[this.combo]
+    const answer = this.answer > 0 ? role.answer ?? 1 : 1
+    this.answer = 0
     const flame = this.primed > 0
     this.primed = 0
     this.calm = 0
     const at = this.position.clone().add(new THREE.Vector3(0, 1.05, 0))
-    const color = flame ? 0xff8a3a : 0xbfe6ff
-    if (heavy) {
+    const color = flame ? 0xff8a3a : answer > 1 ? 0xffd76a : 0xbfe6ff
+    if (kit.shot) {
+      this.camera.kick(heavy ? 0.4 : 0.12)
+      if (heavy) sound.heavy()
+      else sound.swing()
+    } else if (heavy) {
       this.effects.slash(at, this.yaw, { tilt: 1.5, reach: 2.3, reverse: true, color, life: 0.3 })
       const front = this.position.clone().addScaledVector(this.forward, 1.7)
       this.effects.ring(front, 1.5, flame ? 0xff8a3a : 0xffe2a8, 0.4)
@@ -380,9 +429,76 @@ export class Player {
       sound.swing()
     }
     const power = (1 + (this.state.level - 1) * 0.08) * WEAPONS[this.state.weapon].power
-    const role = CLASSES[this.state.class]
-    const damage = ((heavy ? 32 * role.heavy : move.damage * role.light) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
-    this.onStrike({ damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root' })
+    const damage = answer * ((heavy ? 32 * role.heavy : move.damage * role.light) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
+    const strike: Strike = { damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root' }
+    if (kit.shot) this.shoot(strike, kit.shot)
+    else this.onStrike(strike)
+  }
+
+  private shoot(strike: Strike, { range, blast }: { range: number; blast: number }): void {
+    const { weapon } = this.state
+    const color = strike.flame ? 0xff8a3a : weaponTint(weapon)
+    const mesh = this.role.arm === 'bow' ? arrow(weapon) : new THREE.Mesh(new THREE.IcosahedronGeometry(strike.heavy ? 0.2 : 0.13, 1), glow(color, 1.8))
+    const way = this.mark ? Math.hypot(this.mark.position.x - this.position.x, this.mark.position.z - this.position.z) : range
+    mesh.rotation.y = this.yaw
+    mesh.position.copy(this.position).addScaledVector(this.forward, 0.5).setY(this.position.y + 1.2)
+    this.effects.group.add(mesh)
+    this.shots.push({ mesh, from: 1.2, to: this.mark ? 0.7 : 1.1, way, done: 0.5, yaw: this.yaw, strike, hit: new Set(), pierce: this.role.arm === 'bow' && strike.heavy, blast: strike.heavy ? blast : 0, color })
+  }
+
+  /** Leva cada tiro adiante. O dano sai por `onStrike`, como o de qualquer golpe. */
+  private fly(dt: number, targets: Target[]): void {
+    const { shot } = this.kit
+    if (!shot) return
+    this.shots = this.shots.filter((s) => {
+      const p = s.mesh.position
+      const [sin, cos] = [Math.sin(s.yaw), Math.cos(s.yaw)]
+      let left = Math.min(shot.speed * dt, shot.range + 1 - s.done)
+      let ended = false
+      // Passos curtos: num quadro lento, a flecha não pula por cima de ninguém.
+      while (left > 0 && !ended) {
+        const step = Math.min(0.35, left)
+        left -= step
+        s.done += step
+        p.x += sin * step
+        p.z += cos * step
+        const ground = height(p.x, p.z)
+        p.y = ground + s.from + (s.to - s.from) * Math.min(1, s.done / s.way)
+        for (const target of targets) {
+          if (!target.alive || s.hit.has(target) || Math.hypot(target.position.x - p.x, target.position.z - p.z) > target.radius + 0.25) continue
+          s.hit.add(target)
+          if (s.blast) {
+            ended = true
+            break
+          }
+          this.onStrike({ ...s.strike, at: { x: target.position.x, z: target.position.z }, reach: -target.radius + 0.05 })
+          if (!s.pierce) {
+            ended = true
+            break
+          }
+        }
+        ended ||= blocked(p.x, p.y, p.z, ground, 0) || edgeDistance(p.x, p.z) > 0
+      }
+      if (this.role.arm === 'staff' || s.strike.flame) this.effects.burst(p, s.color, 1, { speed: 0.5, gravity: 0, size: 0.06, bright: 2 })
+      if (!ended && s.done < shot.range + 1) return true
+      if (s.blast) {
+        this.effects.ring(p, s.blast, s.color, 0.4)
+        this.effects.burst(p, s.color, 26, { speed: 4.5, bright: 2 })
+        this.onStrike({ ...s.strike, at: { x: p.x, z: p.z }, reach: s.blast })
+      } else this.effects.burst(p, s.color, 6, { bright: 1.6 })
+      this.drop(s)
+      return false
+    })
+  }
+  private drop({ mesh }: Shot): void {
+    mesh.removeFromParent()
+    mesh.traverse((node) => node instanceof THREE.Mesh && node.geometry.dispose())
+  }
+  /** Leitura certa do ataque: o Samurai responde mais forte. */
+  private read(): void {
+    if (!this.role.answer) return
+    this.answer = ANSWER_TIME
+    this.effects.ring(this.position, 1.2, 0xffd76a)
   }
 
   /** Recebe um golpe. O resultado diz a quem atacou se houve esquiva ou aparo. */
@@ -393,6 +509,7 @@ export class Player {
         this.breath = 4
         this.effects.ring(this.position, 1.2, 0xffe08a)
       }
+      this.read()
       return 'dodged'
     }
     this.calm = 0
@@ -400,13 +517,14 @@ export class Player {
     const facing = Math.cos(toward - this.yaw) > 0.2
     const spark = this.position.clone().add(new THREE.Vector3(Math.sin(toward) * 0.5, 1.15, Math.cos(toward) * 0.5))
     if (this.guarding && facing) {
-      const role = CLASSES[this.state.class]
+      const { role } = this
       const parried = this.guardFor < 0.22 * role.parry
       if (!parried) this.stamina = Math.max(0, this.stamina - damage * 1.6 * role.guard)
       this.tired = 0.8
       this.effects.burst(spark, parried ? 0xfff0a0 : 0xbfe6ff, parried ? 18 : 9, { bright: 2 })
       this.camera.kick(0.3)
       sound.block()
+      if (parried) this.read()
       if (this.stamina > 0) return parried ? 'parried' : 'blocked'
       this.enter('hurt')
       return 'blocked'
@@ -423,6 +541,8 @@ export class Player {
 
   /** Passa por uma porta: outro lugar, mesmo estado. */
   travel(to: Point, yaw: number): void {
+    this.shots.forEach((shot) => this.drop(shot))
+    this.shots = []
     this.position.set(to.x, height(to.x, to.z), to.z)
     this.velocity.set(0, 0, 0)
     this.yaw = yaw

@@ -109,7 +109,12 @@ const dyes = new Map<string, THREE.Material>()
 /** Material com os pixels RGBA de uma textura retocados por `paint`; `key` identifica o resultado para reaproveitar. */
 export function dyed(name: TextureName, key: string, paint: (rgba: Uint8ClampedArray) => void): THREE.Material {
   const id = `${name} ${key}`
-  if (!dyes.has(id)) {
+  const known = dyes.get(id)
+  if (known) {
+    // Reinsere: a ordem do mapa diz qual foi usada há mais tempo.
+    dyes.delete(id)
+    dyes.set(id, known)
+  } else {
     const image = texture(name).image as HTMLImageElement
     const canvas = document.createElement('canvas')
     ;[canvas.width, canvas.height] = [image.width, image.height]
@@ -119,6 +124,14 @@ export function dyed(name: TextureName, key: string, paint: (rgba: Uint8ClampedA
     paint(pixels.data)
     g.putImageData(pixels, 0, 0)
     dyes.set(id, toon({ map: prepare(new THREE.CanvasTexture(canvas), name.startsWith('paleta')), rim: 0.3 }))
+    // A pele tem 2048 px: guardar cada combinação testada na criação encheria a memória de vídeo.
+    const kept = [...dyes.keys()].filter((other) => other.startsWith(`${name} `))
+    if (image.width >= 2048 && kept.length > 2) {
+      const old = dyes.get(kept[0]) as THREE.MeshToonMaterial
+      old.map?.dispose()
+      old.dispose()
+      dyes.delete(kept[0])
+    }
   }
   return dyes.get(id)!
 }

@@ -8,7 +8,7 @@ import { ESSENCE_COOLDOWN, type Player } from '../entities/player.ts'
 import type { Monster } from '../entities/monsters.ts'
 import { BOSS, type Tharok } from '../entities/tharok.ts'
 import { current, side, tracked, ways } from '../game/quests.ts'
-import { CLASSES, ESSENCES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, defaultLook, outfits, raceOf, stylesFor, type Choice, type ClassId, type EssenceId, type Gender, type RaceId } from '../data/creation.ts'
+import { ARMS, CLASSES, ESSENCES, EYES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, defaultLook, outfits, raceOf, stylesFor, weaponName, type Choice, type ClassId, type EssenceId, type Gender, type RaceId } from '../data/creation.ts'
 import { canCraft, canRing, canRune, count, had, maxHp, offered, owns, xpToNext, type GameState } from '../game/state.ts'
 import { MAP_SCALE } from '../world/ground.ts'
 import { BOUNDS, MARKET, MARKET_MOUTH, MINE_BOUNDS, PLACES, areaAt, inHaven, inMine, type Point } from '../world/layout.ts'
@@ -703,9 +703,9 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       }
       const named = <K extends string>(table: Record<K, { name: string }>) => (Object.keys(table) as K[]).map((id): [K, string] => [id, table[id].name])
 
-      const steps: { chapter: string; title: string; next: string; fields: () => (Node | false | undefined)[] }[] = [
+      const steps: { tab: string; chapter?: string; title: string; next: string; fields: () => (Node | false | undefined)[] }[] = [
         {
-          chapter: 'Capítulo I', title: 'Ecos do Despertar', next: 'Próximo: raça e classe',
+          tab: 'Nome', chapter: 'Capítulo I', title: 'Ecos do Despertar', next: 'Próximo: raça e classe',
           fields: () => {
             const input = h('input')
             input.maxLength = 18
@@ -725,19 +725,23 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           },
         },
         {
-          chapter: 'Passo 2 de 3', title: 'Raça e classe', next: 'Próximo: aparência',
+          tab: 'Classe', title: 'Raça e classe', next: 'Próximo: aparência',
           fields: () => [
             pick<RaceId>('Raça', named(RACES), race, (id) => {
               race = id
               rebody()
             }, (id) => RACES[id].text + (id === 'goblin' ? ' O corpo ainda é igual nos dois gêneros.' : '')),
-            pick<ClassId>('Classe', named(CLASSES), choice.class, (id) => (choice.class = id), (id) => `${CLASSES[id].text} ${CLASSES[id].skill}: ${CLASSES[id].effect}`, 'choices three'),
+            pick<ClassId>('Classe', named(CLASSES), choice.class, (id) => {
+              choice.class = id
+              // O traje de Samurai combina com a classe; dá para trocar no passo seguinte.
+              if (id === 'samurai' && choice.body === 'viajante') choice.body = 'samurai'
+            }, (id) => `${CLASSES[id].text} ${CLASSES[id].skill}: ${CLASSES[id].effect}`, 'choices three'),
             pick<EssenceId>('Skill de Essência', (Object.keys(ESSENCES) as EssenceId[]).map((id) => [id, [artCanvas(ESSENCES[id].art, 34), h('span', '', ESSENCES[id].skill)]]), choice.essence, (id) => (choice.essence = id), (id) => `Essência: ${ESSENCES[id].name}. ${ESSENCES[id].text}`, 'choices three arts'),
-            h('p', 'hint', 'Arqueiro, Conjurador, Curandeiro e Necromante ainda não estão prontos.'),
+            h('p', 'hint', 'Curandeiro e Necromante ainda não estão prontos.'),
           ],
         },
         {
-          chapter: 'Passo 3 de 3', title: 'Aparência', next: 'Começar jornada',
+          tab: 'Aparência', title: 'Aparência', next: 'Começar jornada',
           fields: () => {
             const { look } = choice
             const wear = outfits(race, choice.gender)
@@ -751,12 +755,13 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
               on.show(choice)
             }
             measure()
-            const label = h('label', 'caption', 'Tamanho', value)
+            const label = h('label', 'caption', 'Altura', value)
             label.htmlFor = 'size'
             return [
               wear.length > 1 && pick('Traje', wear.map((id) => [id, OUTFITS[id]]), choice.body, (id) => (choice.body = id)),
               h('div', 'pick', label, size),
               pick('Cor da pele', SKINS[race].map((t, i) => [i, t.name, t.color]), look.skin, (i) => (look.skin = i), undefined, 'swatches'),
+              pick('Cor dos olhos', EYES.map((t, i) => (i || race === 'human' ? [i, t.name, t.color] : [i, 'Verde-mata', '#477c43'])), look.eyes, (i) => (look.eyes = i), undefined, 'swatches'),
               styles.length > 1 && pick('Cabelo', styles.map((id) => [id, STYLES[id]]), look.style, (id) => (look.style = id)),
               pick('Cor do cabelo', HAIRS.map((t, i) => [i, t.name, t.color]), look.hair, (i) => (look.hair = i), undefined, 'swatches'),
               h('p', 'hint', 'Arraste o personagem para girar.'),
@@ -771,6 +776,12 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
         const heading = h('h1', '', title)
         heading.tabIndex = -1
         const forward = h('button', 'primary', saoDot('ok'), next)
+        const tabs = h('nav', 'step-tabs', ...steps.map(({ tab }, i) => {
+          const b = button(`${i + 1}. ${tab}`, () => go(i))
+          if (i === at) b.setAttribute('aria-current', 'step')
+          return b
+        }))
+        tabs.setAttribute('aria-label', 'Passos da criação')
         let sure = false
         const form = h('form', 'create', ...fields(), h('div', 'steps', at > 0 && button('Voltar', () => go(at - 1)), forward))
         form.onsubmit = (event) => {
@@ -787,7 +798,8 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
         const panel = h(
           'div',
           'panel',
-          h('div', 'title-head', h('p', 'chapter', diamond('solid'), chapter), heading),
+          h('div', 'title-head', chapter && h('p', 'chapter', diamond('solid'), chapter), heading),
+          tabs,
           at === 0 && warning ? h('p', 'error', warning) : false,
           at === 0 && saved ? button([document.createTextNode(`Continuar · ${saved.name} (Nv.${saved.level})`), saoDot('ok')], on.resume, 'confirm resume-btn') : false,
           form,
@@ -1107,10 +1119,11 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
         'weapon-grid',
         ...owned.map((id) => {
           const w = WEAPONS[id]
-          const art: ArtId = id === 'arcane' ? 'staff_arcane' : id === 'guardian' ? 'greatsword_guardian' : id === 'pedraluz' ? 'sword_pedraluz' : 'sword_travel'
+          const { arm } = CLASSES[state.class]
+          const art: ArtId = arm === 'bow' ? 'bow_travel' : arm === 'staff' || (arm === 'blade' && id === 'arcane') ? 'staff_arcane' : arm === 'blade' && id === 'guardian' ? 'greatsword_guardian' : id === 'pedraluz' ? 'sword_pedraluz' : 'sword_travel'
           const bonus = `Dano x${w.power.toFixed(2)} | ${w.essence} ESS`
           const b = button(
-            [h('span', 'weapon-thumb', artCanvas(art, 36)), h('div', '', h('strong', '', w.name), h('small', '', bonus))],
+            [h('span', 'weapon-thumb', artCanvas(art, 36)), h('div', '', h('strong', '', weaponName(id, state.class)), h('small', '', bonus))],
             () => {
               state.weapon = id
               redraw('.weapon-grid [aria-pressed=true]')
@@ -1379,13 +1392,14 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
             h('p', '', text),
           ),
         )
+      const { light, heavy } = ARMS[CLASSES[state.class].arm]
       page.append(
         h('div', 'page-head', h('div', '', h('h2', '', 'Habilidades'), h('p', 'sub', `${CLASSES[state.class].name} · Essência: ${ESSENCES[state.essence].name}`))),
         h(
           'div',
           'page-body',
-          skill('Sequência leve', 'Combo 3x', keyName('attack'), 'skill_attack', 'Três golpes encadeados; o terceiro causa maior impacto. Esquivar cancela a animação.'),
-          skill('Golpe pesado', '26 VIG · Quebra', keyName('heavy'), 'skill_heavy', 'Golpe carregado que interrompe ataques inimigos.'),
+          skill(light[0], light[1], keyName('attack'), 'skill_attack', light[2]),
+          skill(heavy[0], heavy[1], keyName('heavy'), 'skill_heavy', heavy[2]),
           skill('Defesa & Aparar', ' Mitigação', keyName('block'), 'skill_block', 'Reduz dano frontal. Erguida no instante do impacto, apara e atordoa.'),
           skill('Esquiva', '22 VIG · I-Frame', keyName('dodge'), 'skill_dodge', 'Rolamento ágil invulnerável a golpes e projéteis.'),
           skill(ESSENCES[state.essence].skill, `${WEAPONS[state.weapon].essence} ESS`, keyName('essence'), ESSENCES[state.essence].art, ESSENCES[state.essence].text),

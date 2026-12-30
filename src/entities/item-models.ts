@@ -10,6 +10,59 @@ export function weaponModel(id: WeaponId): THREE.Group {
   g.rotation.x = Math.PI / 2
   return g
 }
+/** Cor que a arma forjada dá ao arco, à katana e ao cajado. */
+const TINT: Record<WeaponId, number> = { travel: 0x8fd0e8, pedraluz: 0xb48bff, arcane: 0x59c4ff, guardian: 0x7dffb0 }
+export const weaponTint = (id: WeaponId): number => TINT[id]
+
+/** Lâmina ao longo de +Z, como as outras armas de mão. */
+export function katana(id: WeaponId): THREE.Group {
+  const s = new Sculpt(false)
+    .add(tube([v(0, 0, -0.19), v(0, 0, 0.06)], [0.023, 0.023], 8), 0x252728)
+    .add(new THREE.CylinderGeometry(0.056, 0.056, 0.018, 10), id === 'travel' ? 0x77766e : TINT[id], { at: [0, 0, 0.06], rot: [Math.PI / 2, 0, 0] })
+    .add(tube([v(0, 0, 0.07), v(0.006, 0, 0.43), v(0.028, 0, 0.78), v(0.055, 0, 0.94)], [0.023, 0.018, 0.012, 0.002], 8), 0xc6ced0)
+  return new THREE.Group().add(s.mesh())
+}
+/** Cajado ao longo de +Z. O Arcanista já tem modelo próprio. */
+export function staff(id: WeaponId): THREE.Group {
+  if (id === 'arcane') return weaponModel(id)
+  const s = new Sculpt(false).add(tube([v(0, 0, -0.55), v(0, 0, 0), v(0.02, 0, 0.45), v(-0.01, 0, 0.72)], [0.018, 0.022, 0.024, 0.02], 7), 0x6d452e)
+  for (const side of [-1, 1]) s.add(tube([v(0, 0, 0.68), v(side * 0.1, 0, 0.78), v(side * 0.06, 0, 0.94)], [0.018, 0.016, 0.005], 6), 0x8a5a36)
+  s.add(new THREE.OctahedronGeometry(0.075), TINT[id], { at: [0, 0, 0.86], scale: [0.75, 0.75, 1.35] })
+  return new THREE.Group().add(s.mesh())
+}
+/** Arco da mão esquerda: com o braço caído, as pontas ficam em ±Z e o alvo em -Y. `pull` de 0 a 1 estica a corda. */
+export function bow(id: WeaponId): { group: THREE.Group; pull: (amount: number) => void } {
+  const TIP = { y: 0.17, z: 0.6 }
+  const s = new Sculpt(false).add(tube([v(0, TIP.y, -TIP.z), v(0, 0.02, -0.4), v(0, -0.05, -0.16), v(0, 0, 0), v(0, -0.05, 0.16), v(0, 0.02, 0.4), v(0, TIP.y, TIP.z)], [0.008, 0.017, 0.022, 0.02, 0.022, 0.017, 0.008], 7), 0x8a5331)
+    .add(tube([v(0, 0, -0.07), v(0, 0, 0.07)], [0.028, 0.028], 7), 0x3b2a22)
+  for (const side of [-1, 1]) s.add(new THREE.OctahedronGeometry(0.032), id === 'travel' ? 0xdcae4c : TINT[id], { at: [0, 0.03, side * 0.4] })
+  const cord = new THREE.MeshBasicMaterial({ color: 0xf2ead2 })
+  const strings = [-1, 1].map(() => new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 1), cord))
+  const shaft = arrow(id)
+  const group = new THREE.Group().add(s.mesh(), ...strings, shaft)
+  const pull = (amount: number) => {
+    const nock = v(0, TIP.y + amount * 0.36, 0)
+    strings.forEach((mesh, i) => {
+      const tip = v(0, TIP.y, (i ? 1 : -1) * TIP.z)
+      mesh.position.lerpVectors(nock, tip, 0.5)
+      mesh.scale.z = nock.distanceTo(tip)
+      mesh.quaternion.setFromUnitVectors(v(0, 0, 1), tip.sub(nock).normalize())
+    })
+    shaft.visible = amount > 0
+    shaft.position.copy(nock)
+    shaft.rotation.x = Math.PI / 2
+  }
+  pull(0)
+  return { group, pull }
+}
+/** Flecha ao longo de +Z, com o encaixe na origem. */
+export function arrow(id: WeaponId): THREE.Object3D {
+  const s = new Sculpt(false)
+    .add(tube([v(0, 0, 0), v(0, 0, 0.7)], [0.01, 0.01], 5), 0xcaa06a)
+    .add(new THREE.ConeGeometry(0.026, 0.1, 4), id === 'travel' ? 0xc6ced0 : TINT[id], { at: [0, 0, 0.74], rot: [Math.PI / 2, 0, 0] })
+  for (const turn of [0, Math.PI / 2]) s.box(0.075, 0.006, 0.12, 0xf0e6d0, { at: [0, 0, 0.09], rot: [0, 0, turn] })
+  return s.mesh()
+}
 /** Modelos pequenos e legíveis durante a coleta automática. */
 export function lootModel(item: ItemId): THREE.Object3D {
   const s = new Sculpt(false)

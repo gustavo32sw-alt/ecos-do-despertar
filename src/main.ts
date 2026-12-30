@@ -444,7 +444,8 @@ function run(): void {
     const want = focus.clone().addScaledVector(front, reach).addScaledVector(side, -0.25 * wide).add(new THREE.Vector3(0, 1.25, 0))
     want.y = Math.max(want.y, height(want.x, want.z) + 0.4)
     stage.camera.position.lerp(want, dt ? 1 - Math.exp(-7 * dt) : 1)
-    stage.camera.lookAt(focus.clone().add(new THREE.Vector3(0, 0.95, 0)).addScaledVector(side, -shift * wide))
+    const low = mode === 'title' && !wide
+    stage.camera.lookAt(focus.clone().add(new THREE.Vector3(0, low ? 0.05 : 0.95, 0)).addScaledVector(side, -shift * wide))
   }
 
   function step(real: number): void {
@@ -457,7 +458,7 @@ function run(): void {
     if (mode === 'title') {
       preview?.apply(locomotion(0, 0, clock, true), dt)
       if (preview) preview.group.rotation.y = facing
-      portrait(focus, 0.55, 0, 3.4, 0.95)
+      portrait(focus, 0.55, 0, innerWidth > 900 ? 3.4 : 5, 0.95)
     } else if (mode === 'play') {
       // Impacto: o combate para por um instante, a câmera não.
       const beat = freeze ? dt * 0.06 : dt

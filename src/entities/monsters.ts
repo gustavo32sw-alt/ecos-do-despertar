@@ -254,7 +254,7 @@ export class Monster implements Target {
         else this.speed *= 0.9
       }
     } else if (this.mode === 'chase') {
-      if (safe || fromHome > (stats.leash ?? 30) || distance > stats.sight * 2.2) this.enter('return')
+      if (safe || fromHome > (stats.leash ?? 30) || distance > Math.max(stats.sight * 2.2, this.provoked ? 20 : 0)) this.enter('return')
       else if (trait === 'skittish' && !this.provoked && this.clock < 3.2) {
         if (distance < 11) this.move({ x: this.position.x * 2 - player.position.x, z: this.position.z * 2 - player.position.z }, stats.speed, dt)
         else this.speed *= 0.85
@@ -384,6 +384,7 @@ export class Monster implements Target {
 
 /** O alvo está ao alcance e dentro do arco do golpe? */
 export function inArc(player: Player, strike: Strike, target: Pick<Target, 'position' | 'radius'>): boolean {
+  if (strike.at) return Math.hypot(target.position.x - strike.at.x, target.position.z - strike.at.z) <= strike.reach + target.radius
   const [dx, dz] = [target.position.x - player.position.x, target.position.z - player.position.z]
   const distance = Math.hypot(dx, dz)
   const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - player.yaw), Math.cos(Math.atan2(dx, dz) - player.yaw)))
@@ -415,7 +416,10 @@ export class Bestiary {
   /** Resolve um golpe do jogador contra tudo no arco. Devolve quantos acertou. */
   strike(player: Player, strike: Strike): number {
     let hits = 0
+    // Do abrigo ninguém revida, então de lá também não se caça de longe.
+    const sheltered = !!strike.at && inHaven(player.position.x, player.position.z)
     for (const m of this.monsters) {
+      if (sheltered && m.kind !== 'dummy') continue
       if (!m.alive || !inArc(player, strike, m)) continue
       if (m.hurt(strike.damage, strike, player.position)) hits++
     }

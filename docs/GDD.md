@@ -40,8 +40,8 @@ Conferido em 30/12/2026: `npm test` (30 de 30 passam), `npm run build` (compila;
 
 ### Já existe no jogo
 
-- Criação em três passos: nome e gênero; raça (Humano, Goblin), classe e Essência; traje, tamanho, pele, penteado e cor do cabelo.
-- Classes: Espadachim, Guardião e Vanguarda.
+- Criação em três passos: nome e gênero; raça (Humano, Goblin), classe e Essência; traje, altura, pele, olhos, penteado e cor do cabelo.
+- Classes: Espadachim, Guardião, Vanguarda, Samurai, Arqueiro e Arcano.
 - Essências: Chama (Centelha), Vida (Pulso Vital) e Terra (Pele de Pedra).
 - Combate: ataque leve em sequência, pesado, defesa/aparo, esquiva, Vigor, loot, XP e nível.
 - Inimigos: Goblin Batedor, Goblin Erveiro, Cervino de Espinhos, Rastejante Oco, três lobos (um deles líder), bonecos de treino e Tharok.
@@ -57,7 +57,7 @@ Conferido em 30/12/2026: `npm test` (30 de 30 passam), `npm run build` (compila;
 |---|---|
 | Os 6 monstros com prancha **aprovada** | no jogo desde 30/12, com corpo provisório em código: a prancha não está no repositório. Os 12 drops ainda não têm receita |
 | 5 famílias de arma aprovadas | só a Espada de Pedraluz; faltam Arco da Trilha, Escudo de Casca, Espada Pesada da Ruptura e Cajado da Seiva |
-| Classes | faltam Arqueiro, Conjurador, Curandeiro e Necromante |
+| Classes | faltam Curandeiro e Necromante |
 | Essências | faltam Geada, Vento e Sombra |
 | Árvores de habilidade (classe, Essência, profissão) | não iniciado |
 | Profissões | não há sistema; existem só as rotas de ofício nas quests |
@@ -222,8 +222,9 @@ Cena final: sequência curta com câmera, fade e legendas, sem vídeo pré-rende
 | Guardião | Defesa e proteção | Espada/martelo com escudo | Bloqueio, proteção, controle | sim |
 | Espadachim | Velocidade | Espada, duas espadas | Precisão, mobilidade, sequência | sim |
 | Vanguarda | Impacto, linha de frente | Espada pesada, machado | Impacto, proteção, metal | sim |
-| Arqueiro | Distância | Arco | Precisão, mobilidade, controle | não |
-| Conjurador | Magia e controle | Cajado, foco | Elemento, área, utilidade | não |
+| Arqueiro | Distância | Arco | Precisão, mobilidade, controle | sim |
+| Arcano (antes Conjurador) | Magia e controle | Cajado, foco | Elemento, área, utilidade | sim |
+| Samurai (pedido em 30/12) | Leitura e contra-ataque | Katana | a definir | sim |
 | Curandeiro | Suporte | Cajado, cetro | Cura, prevenção, proteção | não |
 | Necromante | Invocação e ecos | Cajado, foco sombrio | Legião, Vínculo, Ecos | não |
 

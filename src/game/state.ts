@@ -1,4 +1,4 @@
-import { BODIES, CLASSES, ESSENCES, HAIRS, SIZE, SKINS, defaultLook, raceOf, stylesFor, type Choice, type ClassId, type EssenceId } from '../data/creation.ts'
+import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, defaultLook, raceOf, stylesFor, type Choice, type ClassId, type EssenceId } from '../data/creation.ts'
 import { ITEMS, type ItemId } from '../data/items.ts'
 import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Quest, type QuestId } from '../data/quests.ts'
 import { RECIPES, RINGS, RUNES, WEAPONS, type Recipe, type RecipeId, type RingId, type RuneId, type Weapon, type WeaponId } from '../data/recipes.ts'
@@ -118,6 +118,7 @@ export function parseSave(text: string): GameState {
   const look = record(data.look)
   state.look.size = number(look.size, 1, SIZE.min, SIZE.max)
   state.look.skin = Math.floor(number(look.skin, 0, 0, SKINS[raceOf(state.body)].length - 1))
+  state.look.eyes = Math.floor(number(look.eyes, 0, 0, EYES.length - 1))
   state.look.style = stylesFor(state.body).find((id) => id === look.style) ?? state.look.style
   state.look.hair = Math.floor(number(look.hair, state.look.hair, 0, HAIRS.length - 1))
   state.level = Math.floor(number(data.level, 1, 1, 99))
