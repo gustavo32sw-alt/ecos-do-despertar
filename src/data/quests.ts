@@ -146,6 +146,19 @@ export const QUESTS = {
     reward: { gold: 30, xp: 80 },
     done: 'Arma consagrada. Faça o seu voto',
   },
+  P2: {
+    title: 'O Primeiro Fio',
+    summary: 'O dōjō de Daiki Kuroda, na borda da vila, parece um lugar que você já viu. Ele não entrega aço a quem ainda não sabe esperar.',
+    classes: ['samurai'],
+    routes: [{ ordered: true, strict: true, objectives: [
+      { id: 'meet', text: 'Procurar Daiki Kuroda, no dōjō', event: 'talk:daiki', count: 1, target: 'daiki' },
+      { id: 'breath', text: 'Respiração e Leitura: esquivar os golpes do poste', event: 'dodge:striker', count: 3, target: 'striker' },
+      { id: 'cadence', text: 'Cadência: fechar a sequência de 3 cortes nos alvos', event: 'combo:mark', count: 3, target: 'marks' },
+      { id: 'duel', text: 'Duelo curto: vencer Daiki', event: 'kill:sensei', count: 1, target: 'duel' },
+    ], turnIn: 'daiki' }],
+    reward: { gold: 30, xp: 80 },
+    done: 'Lições concluídas',
+  },
   QO1: {
     title: 'Rumores da noite',
     summary: 'Um bilhete sem assinatura fala de um mercado que não aparece em mapa nenhum, a sudoeste, depois do estábulo. Por enquanto ele fica aberto a qualquer hora.',

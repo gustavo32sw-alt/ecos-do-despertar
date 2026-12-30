@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { Hero, tint } from './hero.ts'
+import { defaultLook, type Choice } from '../data/creation.ts'
+import { locomotion, strideLength, type Pose } from './poses.ts'
 import { CREATURES, type Creature, type CreatureId } from '../data/creatures.ts'
 import type { ItemId } from '../data/items.ts'
 import type { Effects } from '../combat/effects.ts'
@@ -14,6 +17,10 @@ export type Mode = 'idle' | 'evade' | 'chase' | 'windup' | 'strike' | 'recover' 
 export type Frame = { mode: Mode; clock: number; speed: number; dt: number }
 export type Body = { group: THREE.Group; animate: (frame: Frame) => void; revive?: () => void }
 
+/** Kimono gasto do mestre; o mesmo tom no morador e no duelo. */
+export const SENSEI_TINT = 0xa9a29a
+/** O mestre é o corpo de Samurai, grisalho e um pouco maior que o aluno. */
+export const SENSEI_LOOK: Choice = { gender: 'm', body: 'samurai', class: 'samurai', essence: 'flame', look: { ...defaultLook('samurai'), hair: 5, size: 1.05 } }
 /** O golpe acontece aos 0,7 s nos clipes de ataque dos mobs importados. */
 const CLIP_HIT = 0.7
 /** Raposa de Pedra: segundos até poder saltar de lado outra vez. */
@@ -98,6 +105,27 @@ function specter(): Body {
   }
 }
 
+/** Daiki no duelo: o corpo de Samurai com a bokken, movido pelas mesmas poses do jogador. */
+function sensei(): Body {
+  const hero = new Hero('samurai', 'sword', SENSEI_LOOK)
+  hero.hold('katana', 'travel', true, true)
+  tint(hero.group, SENSEI_TINT)
+  const raised: Pose = { chest: [-0.1, -0.5, 0], armR: [-2.6, 0, -0.2], foreR: [-0.9, 0, 0], hand: [0.3, 0, 0], armL: [-1.4, 0, 0], foreL: [-1, 0, 0] }
+  const cut: Pose = { chest: [0.45, 0.4, 0], armR: [-1, 0, 0.2], foreR: [-0.1, 0, 0], hand: [1.2, 0, 0], armL: [-0.6, 0, 0.3], foreL: [-0.4, 0, 0], y: -0.12 }
+  const knee: Pose = { chest: [0.45, 0, 0], head: [0.4, 0, 0], armR: [-0.4, 0, -0.3], armL: [-0.3, 0, 0.3], thighL: [-1.5, 0, 0.1], shinL: [1.7, 0, 0], thighR: [0.1, 0, -0.1], shinR: [1.6, 0, 0], y: -0.42 }
+  let phase = 0
+  let time = 0
+  return {
+    group: hero.group,
+    animate({ mode, speed, dt }) {
+      time += dt
+      phase += (dt * speed * Math.PI * 2) / strideLength(speed || 1)
+      const pose = mode === 'dead' ? knee : mode === 'windup' ? raised : mode === 'strike' || mode === 'recover' ? cut : locomotion(phase, speed, time, true)
+      hero.apply(pose, dt, mode === 'strike' ? 34 : 12)
+    },
+  }
+}
+
 type Shot = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; damage: number; from: Point }
 export type Hooks = {
   effects: Effects
@@ -107,6 +135,10 @@ export type Hooks = {
   pool: (at: Point) => void
   /** O jogador aparou ou bloqueou o golpe. */
   defended?: (monster: Monster) => void
+  /** O golpe caiu e o jogador estava no meio de uma esquiva. */
+  evaded?: (monster: Monster) => void
+  /** O alvo do dōjō recebeu o último golpe da sequência. */
+  finished?: (monster: Monster) => void
   /** Chamado uma única vez por morte; é o único lugar de onde sai recompensa. */
   killed: (monster: Monster, drops: ItemId[]) => void
 }
@@ -148,7 +180,7 @@ export class Monster implements Target {
     this.wander = home
     this.radius = CREATURES[kind].radius
     this.hp = CREATURES[kind].hp
-    this.body = kind === 'dummy' || kind === 'sentinel' ? dummy() : kind === 'specter' ? specter() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
+    this.body = ['dummy', 'sentinel', 'striker', 'mark'].includes(kind) ? dummy() : kind === 'specter' ? specter() : kind === 'sensei' ? sensei() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
     this.body.group.userData.crispActor = true
     this.position = new THREE.Vector3(home.x, height(home.x, home.z), home.z)
   }
@@ -156,8 +188,15 @@ export class Monster implements Target {
   get alive(): boolean {
     return this.mode !== 'dead' && !this.hidden
   }
+  /** Parado no lugar, só para apanhar. */
+  private get target(): boolean {
+    return this.kind === 'dummy' || this.kind === 'mark'
+  }
+  get onstage(): boolean {
+    return !this.hidden
+  }
   get engaged(): boolean {
-    return this.alive && !['idle', 'return'].includes(this.mode) && this.kind !== 'dummy'
+    return this.alive && !['idle', 'return'].includes(this.mode) && !this.target
   }
   private enter(mode: Mode): void {
     if (this.mode === 'windup' && mode !== 'strike') this.cancel()
@@ -171,10 +210,16 @@ export class Monster implements Target {
   }
 
   /** Devolve falso quando o golpe passou no vazio. */
-  hurt(damage: number, { heavy, flame, root }: Strike, from: Point): boolean {
+  hurt(damage: number, { heavy, flame, root, finisher }: Strike, from: Point): boolean {
     if (!this.alive) return false
     // O boneco da capela serve para defender, não para apanhar.
-    if (this.kind === 'sentinel') return false
+    if (this.kind === 'sentinel' || this.kind === 'striker') return false
+    if (this.kind === 'mark') {
+      this.hooks.effects.burst(this.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xfff0c0, 9, { bright: 1.9 })
+      this.enter('stagger')
+      if (finisher) this.hooks.finished?.(this)
+      return true
+    }
     const at = this.position.clone().add(new THREE.Vector3(0, 1.1, 0))
     const ready = this.mode === 'idle' || this.mode === 'chase'
     if (this.stats.trait === 'evade' && ready && this.evadeWait <= 0) {
@@ -290,7 +335,7 @@ export class Monster implements Target {
     const angle = Math.atan2(player.position.x - this.position.x, player.position.z - this.position.z)
     const safe = player.mode === 'dead' || (!stats.prologue && inHaven(player.position.x, player.position.z))
     const fromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z)
-    if (this.kind === 'dummy') {
+    if (this.target) {
       if (this.mode === 'stagger' && this.clock > 0.5) this.enter('idle')
     } else if (this.mode === 'idle') {
       if (!safe && distance < stats.sight) this.enter('chase')
@@ -408,6 +453,7 @@ export class Monster implements Target {
       sound.heavy()
       if (stats.trait === 'sticky') this.hooks.pool(at)
       if (Math.hypot(at.x - player.position.x, at.z - player.position.z) < stats.area + 0.3) this.touch(player)
+      if (stats.prologue && player.mode === 'dodge') this.hooks.evaded?.(this)
     } else if (stats.style === 'ranged') {
       const start = this.position.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.5, 1.05, Math.cos(this.yaw) * 0.5))
       const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), glow(0xffb066, 1.3))

@@ -3,7 +3,7 @@ import { CLASSES, EYES, HAIRS, OWN_HAIR, SKINS, type Arm, type BodyId, type Choi
 import { dyed, instantiate, skin, type CharacterName, type ModelName } from '../engine/assets.ts'
 import { Sculpt, toon, tube, v } from '../engine/sculpt.ts'
 import type { WeaponId } from '../data/recipes.ts'
-import { bow, katana, staff, weaponModel } from './item-models.ts'
+import { bokken, bow, katana, staff, weaponModel } from './item-models.ts'
 import { PoseBlend, type BoneName, type Pose } from './poses.ts'
 
 const DOWN = v(0, -1, 0)
@@ -73,6 +73,16 @@ function skinOf(race: 'human' | 'goblin', { skin: tone, eyes }: Pick<Choice['loo
         // Brilho e branco do olho ficam; a pupila continua escura.
         if (light < 215) for (let k = 0; k < 3; k++) px[i + k] = iris[k] * (light / 165) ** 0.75
       }
+  })
+}
+
+/** Escurece ou esquenta um corpo emprestado, sem mexer no contorno. */
+export function tint(group: THREE.Object3D, color: number): void {
+  group.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || (node.material as THREE.Material).side === THREE.BackSide) return
+    const material = (node.material as THREE.MeshToonMaterial).clone()
+    material.color.multiply(new THREE.Color(color))
+    node.material = material
   })
 }
 
@@ -153,11 +163,11 @@ export class Hero {
   }
 
   /** Põe na mão a arma da classe, com a força da que está equipada. */
-  hold(arm: Arm, id: WeaponId, samurai = false): void {
+  hold(arm: Arm, id: WeaponId, samurai = false, wood = false): void {
     this.weapon.removeFromParent()
     this.bow?.group.removeFromParent()
     this.bow = undefined
-    this.weapon = arm === 'bow' ? new THREE.Group() : arm === 'staff' ? staff(id) : arm === 'katana' || (samurai && id === 'travel') ? katana(id) : weaponModel(id)
+    this.weapon = wood ? bokken() : arm === 'bow' ? new THREE.Group() : arm === 'staff' ? staff(id) : arm === 'katana' || (samurai && id === 'travel') ? katana(id) : weaponModel(id)
     this.grip.add(this.weapon)
     if (arm !== 'bow') return
     this.bow = bow(id)

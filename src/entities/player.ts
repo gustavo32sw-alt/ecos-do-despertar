@@ -7,7 +7,7 @@ import { glow } from '../engine/sculpt.ts'
 import type { Effects } from '../combat/effects.ts'
 import { CLASSES, ESSENCES, type Arm, type Class } from '../data/creation.ts'
 import { WEAPONS } from '../data/recipes.ts'
-import { maxHp, type GameState, vowEffect } from '../game/state.ts'
+import { maxHp, type GameState, vowEffect, training } from '../game/state.ts'
 import { blocked, resolve } from '../world/colliders.ts'
 import { edgeDistance, height, smoothstep, type Point } from '../world/layout.ts'
 import { pickaxe } from '../world/mine.ts'
@@ -15,7 +15,7 @@ import { BIG_BLADE, Hero } from './hero.ts'
 import { locomotion, sample, strideLength, type Pose } from './poses.ts'
 
 export type Target = { position: THREE.Vector3; radius: number; alive: boolean; engaged: boolean }
-export type Strike = { damage: number; reach: number; arc: number; heavy: boolean; flame: boolean
+export type Strike = { /** Último golpe da sequência leve. */ finisher?: boolean; damage: number; reach: number; arc: number; heavy: boolean; flame: boolean
   /** Runa da Raiz: prende o alvo. */
   root: boolean
   /** Impacto longe do corpo: `reach` passa a contar deste ponto. */
@@ -382,10 +382,12 @@ export class Player {
     this.fly(dt, targets)
     this.flame.visible = this.primed > 0 && !kit.shot
     this.pick.visible = this.mining && this.mode === 'gather'
-    if (this.equipped !== state.weapon) {
-      this.body.hold(role.arm, state.weapon, state.body === 'samurai')
+    const wood = training(state)
+    const held = `${state.weapon} ${wood}`
+    if (this.equipped !== held) {
+      this.body.hold(role.arm, state.weapon, state.body === 'samurai', wood)
       if (state.class === 'vanguarda') this.body.weapon.scale.multiplyScalar(BIG_BLADE)
-      this.equipped = state.weapon
+      this.equipped = held
     }
     this.body.weapon.visible = !this.pick.visible
     this.vein.visible = state.weapon === 'pedraluz' && !kit.shot && !this.pick.visible
@@ -430,7 +432,7 @@ export class Player {
     }
     const power = (1 + (this.state.level - 1) * 0.08) * WEAPONS[this.state.weapon].power * vowEffect(this.state).power
     const damage = answer * ((heavy ? 32 * role.heavy : move.damage * role.light) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
-    const strike: Strike = { damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root' }
+    const strike: Strike = { damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root', finisher: !heavy && this.combo === this.kit.combo.length - 1 }
     if (kit.shot) this.shoot(strike, kit.shot)
     else this.onStrike(strike)
   }

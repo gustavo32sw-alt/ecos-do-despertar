@@ -37,6 +37,8 @@ export function vowEffect(state: GameState): { guard: number; heal: number; powe
   const vow = state.class === 'paladino' ? state.vow : null
   return { guard: vow === 'muralha' ? 0.7 : 1, heal: vow === 'vigilia' ? 0.06 : 0, power: vow === 'fardo' && state.hp < maxHp(state) * 0.4 ? 1.25 : 1 }
 }
+/** O Samurai treina de madeira: da primeira conversa com Daiki até o fim do prólogo. */
+export const training = (state: GameState): boolean => state.class === 'samurai' && state.quests.P2.status !== 'Completed' && !!state.quests.P2.progress.meet
 export const xpToNext = (level: number) => 50 + level * 30
 
 export function newGame(name: string, choice: Partial<Choice> = {}): GameState {

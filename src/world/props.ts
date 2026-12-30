@@ -31,7 +31,7 @@ export type Spot = {
 const near = (place: Point, east: number, north: number): Point => ({ x: place.x + east, z: place.z - north })
 
 /** Pontos que os marcadores de quest usam além de NPCs, lugares e objetos. */
-export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40), clapper: at(-28.5, 51) }
+export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40), clapper: at(-28.5, 51), striker: at(60, 41), marks: at(72.7, 40), duel: at(66, 37) }
 
 export function buildProps(): { group: THREE.Group; spots: Spot[]; animate: (time: number) => void } {
   const group = new THREE.Group()

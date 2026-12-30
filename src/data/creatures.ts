@@ -42,6 +42,9 @@ export const CREATURES = {
   fox: { name: 'Raposa de Pedra', scale: 1, tall: 1.5, trait: 'evade', walk: 1.4, run: 5, style: 'melee', area: 1.1, ahead: 1.1, hp: 42, damage: 11, speed: 5, sight: 13, reach: 1.9, windup: 0.55, recover: 1.2, radius: 0.45, xp: 20, drops: [{ item: 'russet_fur', chance: 0.55 }, { item: 'crystal_spine', chance: 0.35 }] },
   sentinel: { name: 'Boneco da capela', scale: 1, prologue: 'block:sentinel', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },
   specter: { name: 'Espectro de Cinza', scale: 1, tall: 2.1, prologue: 'kill:specter', walk: 1, run: 2.6, style: 'melee', area: 1.3, ahead: 1.1, hp: 34, damage: 7, speed: 2.6, sight: 16, reach: 1.9, windup: 0.85, recover: 1.4, radius: 0.5, xp: 10, drops: [] },
+  striker: { name: 'Poste de treino', scale: 1, prologue: 'dodge:striker', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },
+  mark: { name: 'Alvo do dōjō', scale: 1, prologue: 'combo:mark', walk: 0, run: 0, style: 'melee', area: 0, ahead: 0, hp: 100, damage: 0, speed: 0, sight: 0, reach: 0, windup: 0, recover: 0, radius: 0.5, xp: 0, drops: [] },
+  sensei: { name: 'Daiki Kuroda', scale: 1, tall: 2.1, prologue: 'kill:sensei', leash: 14, walk: 1.2, run: 4, style: 'melee', area: 1.4, ahead: 1.1, hp: 90, damage: 8, speed: 2.8, sight: 14, reach: 2, windup: 0.75, recover: 1.2, radius: 0.45, xp: 0, drops: [] },
   dummy: { name: 'Boneco de treino', model: 'mob_bolota', texture: 'mobs.webp', scale: 1, walk: 0, run: 0, style: 'melee', area: 0, ahead: 0, hp: 40, damage: 0, speed: 0, sight: 0, reach: 0, windup: 0, recover: 0, radius: 0.5, xp: 0, drops: [] },
 } satisfies Record<string, Creature>
 export type CreatureId = keyof typeof CREATURES

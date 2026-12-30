@@ -1,4 +1,5 @@
 import { buildChapel, YARD } from './world/chapel.ts'
+import { DOJO, buildDojo } from './world/dojo.ts'
 import './ui/style.css'
 import * as THREE from 'three'
 import { Effects } from './combat/effects.ts'
@@ -14,8 +15,8 @@ import { uTime } from './engine/sculpt.ts'
 import { keyName, settings, storeSettings } from './engine/settings.ts'
 import { createStage } from './engine/stage.ts'
 import { PieceCuller, ViewCuller, actorDetail, actorHidden, mineOccludes } from './engine/visibility.ts'
-import { Hero } from './entities/hero.ts'
-import { Bestiary } from './entities/monsters.ts'
+import { Hero, tint } from './entities/hero.ts'
+import { Bestiary, SENSEI_LOOK, SENSEI_TINT } from './entities/monsters.ts'
 import { Player } from './entities/player.ts'
 import { locomotion } from './entities/poses.ts'
 import { Tharok } from './entities/tharok.ts'
@@ -42,7 +43,7 @@ const groundMap = paintGround()
 const ui = createUi(document.querySelector<HTMLElement>('#ui')!, groundMap, paintMine())
 
 /** `model` e `tint`: corpo emprestado e tingido, até o morador ter o dele. */
-const PEOPLE: Record<NpcId, { place: Point; yaw: number; prop?: 'hammer' | 'staff' | 'bow'; model?: CharacterName; tint?: number }> = {
+const PEOPLE: Record<NpcId, { place: Point; yaw: number; prop?: 'hammer' | 'staff' | 'bow'; model?: CharacterName; tint?: number; who?: Choice }> = {
   mira: { place: { x: -31.5, z: 16.2 }, yaw: Math.PI },
   borin: { place: { x: 39.4, z: 20.6 }, yaw: Math.PI, prop: 'hammer' },
   lyra: { place: { x: 27.5, z: -30.5 }, yaw: 0, prop: 'bow' },
@@ -50,6 +51,7 @@ const PEOPLE: Record<NpcId, { place: Point; yaw: number; prop?: 'hammer' | 'staf
   bento: { place: at(296.5, 240.4), yaw: -0.8, prop: 'hammer' },
   varek: VAREK,
   tomas: { place: YARD.tomas, yaw: 0, model: 'eldric', tint: 0xb9a184, prop: 'staff' },
+  daiki: { place: DOJO.daiki, yaw: 0, model: 'samurai', tint: SENSEI_TINT, who: SENSEI_LOOK },
 }
 const HERDS: [CreatureId, number, number][] = [
   ['dummy', 67, 15], ['dummy', 71, 20], ['dummy', 75, 15],
@@ -95,9 +97,10 @@ function run(): void {
   const market = buildMarket()
   const water = buildWater()
   const chapel = buildChapel()
+  const dojo = buildDojo()
   const pond = buildWater(POND, POND.r)
   mine.inside.add(market.minePaper)
-  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, chapel.group, water.group, pond.group)
+  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, chapel.group, dojo, water.group, pond.group)
   scene.add(surface, mine.inside)
   const reserved = (x: number, z: number, margin: number) => occupied(x, z, margin) || water.contains(x, z, margin)
   const nature = buildNature(reserved)
@@ -107,7 +110,7 @@ function run(): void {
   const props = buildProps()
   surface.add(props.group)
   const spots = [...props.spots, ...mine.spots, ...ruins.spots, ...camp.spots, ...market.spots, ...chapel.spots]
-  const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, chapel.group, props.group, water.group, pond.group])
+  const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, chapel.group, dojo, props.group, water.group, pond.group])
   const effects = new Effects()
   scene.add(effects.group)
 
@@ -115,14 +118,9 @@ function run(): void {
   const orbit = new OrbitCamera(stage.camera)
   const view = new ViewCuller()
   const people = (Object.keys(PEOPLE) as NpcId[]).map((id) => {
-    const { place, yaw, prop, model = id as CharacterName, tint } = PEOPLE[id]
-    const hero = new Hero(model, prop)
-    if (tint) hero.group.traverse((node) => {
-      if (!(node instanceof THREE.Mesh) || (node.material as THREE.Material).side === THREE.BackSide) return
-      const material = (node.material as THREE.MeshToonMaterial).clone()
-      material.color.multiply(new THREE.Color(tint))
-      node.material = material
-    })
+    const { place, yaw, prop, model = id as CharacterName, tint: color, who } = PEOPLE[id]
+    const hero = new Hero(model, prop, who)
+    if (color) tint(hero.group, color)
     hero.group.position.set(place.x, height(place.x, place.z), place.z)
     hero.group.rotation.y = yaw
     scene.add(hero.group)
@@ -333,6 +331,15 @@ function run(): void {
         notify(emit(state, 'block:sentinel'))
         store()
       },
+      evaded(monster) {
+        if (monster.kind !== 'striker') return
+        notify(emit(state, 'dodge:striker'))
+        store()
+      },
+      finished() {
+        notify(emit(state, 'combo:mark'))
+        store()
+      },
       killed(monster, drops) {
         for (const item of drops) {
           addItem(state, item)
@@ -349,6 +356,9 @@ function run(): void {
     })
     beasts.spawn('sentinel', YARD.sentinel, 0.9)
     for (const place of YARD.specters) beasts.spawn('specter', place)
+    beasts.spawn('striker', DOJO.striker, 1.2)
+    for (const place of DOJO.marks) beasts.spawn('mark', place, -1.2)
+    beasts.spawn('sensei', DOJO.duel, 0)
     for (const [kind, east, north] of HERDS) beasts.spawn(kind, at(east, north), kind === 'dummy' ? 0 : undefined)
     scene.add(beasts.group)
     player.onStrike = (strike) => {
@@ -460,7 +470,7 @@ function run(): void {
   function reachable(): { person?: (typeof people)[number]; spot?: Spot; pitchable?: boolean } {
     if (player.mode !== 'free' || crossing) return {}
     const distance = (p: Point) => Math.hypot(p.x - player.position.x, p.z - player.position.z)
-    const person = people.find((p) => distance(p.position) < 2.7)
+    const person = people.find((p) => distance(p.position) < 2.7 && !(p.id === 'daiki' && wanted(state, 'kill:sensei')))
     if (person) return { person }
     const [spot] = spots.filter((s) => available(s) && distance(s.position) < 2.3).sort((a, b) => distance(a.position) - distance(b.position))
     return spot ? { spot } : { pitchable: inGlade(player.position.x, player.position.z) && camp.ready(state, player.position) }
@@ -539,6 +549,8 @@ function run(): void {
       setCave(deep)
     }
     view.update(stage.camera)
+    // Enquanto Daiki está no duelo, o morador sai de cena: não há dois.
+    const dueling = mode !== 'title' && beasts.monsters.some((m) => m.kind === 'sensei' && m.onstage)
     for (const p of people) {
       const [dx, dz] = [focus.x - p.position.x, focus.z - p.position.z]
       const distance = Math.hypot(dx, dz)
@@ -546,6 +558,7 @@ function run(): void {
       p.hero.group.visible = distance < 80 && inMine(p.position.x) === deep && (mode !== 'menu' || p.position.distanceTo(stage.camera.position) > 2.6)
         && view.sees(p.position.x, p.position.y + 1.2, p.position.z, 2.4) && !mineOccludes(stage.camera.position, p.position)
       if (p.hero.group.visible && actorHidden(p.hero.group, stage.camera.position, p.position)) p.hero.group.visible = false
+      if (dueling && p.id === 'daiki') p.hero.group.visible = false
       if (!p.hero.group.visible) continue
       actorDetail(p.hero.group, distance)
       const wanted = distance < 6 && mode !== 'title' ? Math.atan2(dx, dz) : p.yaw
@@ -578,7 +591,7 @@ function run(): void {
     if (mode === 'play' || mode === 'talk') {
       const goals = targets()
       for (const p of people) p.busy = goals.includes(p.position)
-      ui.frame(dt, state, player, beasts.monsters, goals, stage.camera, people, boss)
+      ui.frame(dt, state, player, beasts.monsters, goals, stage.camera, dueling ? people.filter((p) => p.id !== 'daiki') : people, boss)
       const aim = placing && mode === 'play' ? campAim() : undefined
       camp.preview(aim)
       const { person, spot, pitchable } = mode === 'play' && !aim ? reachable() : {}

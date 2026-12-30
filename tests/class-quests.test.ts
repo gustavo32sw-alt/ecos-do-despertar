@@ -7,7 +7,7 @@ import { addItem, newGame, parseSave, type GameState } from '../src/game/state.t
 // Missão de classe só para estes testes: os prólogos de verdade chegam nas próximas etapas.
 const PX = 'PX' as QuestId
 const fixture: Quest = {
-  title: 'Prólogo de teste', summary: '', done: 'ok', reward: { gold: 7, xp: 0 }, classes: ['samurai'],
+  title: 'Prólogo de teste', summary: '', done: 'ok', reward: { gold: 7, xp: 0 }, classes: ['arqueiro'],
   routes: [{ ordered: true, objectives: [
     { id: 'go', text: 'Ir', event: 'test:go', count: 1, target: 'mira' },
     { id: 'herb', text: 'Entregar', event: 'test:herb', count: 1, target: 'mira', needs: { item: 'herb', count: 1, to: 'mira' } },
@@ -24,17 +24,17 @@ test('o capítulo continua sendo Q01 a Q10, sem missão de classe nem opcional',
 })
 
 test('só a classe certa recebe a missão, ao lado da Q01', () => {
-  const samurai = newGame('a', { class: 'samurai' })
+  const samurai = newGame('a', { class: 'arqueiro' })
   assert.equal(quest(samurai).status, 'Active')
   assert.equal(current(samurai), 'Q01')
   assert.deepEqual(side(samurai), [PX])
-  const other = newGame('b', { class: 'arqueiro' })
+  const other = newGame('b', { class: 'vanguarda' })
   assert.equal(quest(other).status, 'Locked')
   assert.deepEqual(side(other), [])
 })
 
 test('concluir a missão de classe paga, entrega item e não mexe no capítulo', () => {
-  const state = newGame('a', { class: 'samurai' })
+  const state = newGame('a', { class: 'arqueiro' })
   for (const e of ['talk:mira', 'talk:lyra', 'talk:borin']) emit(state, e)
   emit(state, 'test:go')
   assert.equal(tracked(state, PX)[0].done, true)
@@ -49,7 +49,7 @@ test('concluir a missão de classe paga, entrega item e não mexe no capítulo',
 })
 
 test('save guarda o andamento; save antigo recebe ou pula conforme a Q01', () => {
-  const state = newGame('a', { class: 'samurai' })
+  const state = newGame('a', { class: 'arqueiro' })
   emit(state, 'test:go')
   assert.deepEqual(parseSave(JSON.stringify(state)), state)
 
@@ -58,8 +58,8 @@ test('save guarda o andamento; save antigo recebe ou pula conforme a Q01', () =>
     delete raw.quests[PX]
     return quest(parseSave(JSON.stringify(raw))).status
   }
-  assert.equal(old(newGame('a', { class: 'samurai' })), 'Active')
-  const later = newGame('a', { class: 'samurai' })
+  assert.equal(old(newGame('a', { class: 'arqueiro' })), 'Active')
+  const later = newGame('a', { class: 'arqueiro' })
   for (const e of ['talk:mira', 'talk:lyra', 'talk:borin']) emit(later, e)
   assert.equal(old(later), 'Completed')
   assert.equal(old(newGame('b', { class: 'guardiao' })), 'Locked')

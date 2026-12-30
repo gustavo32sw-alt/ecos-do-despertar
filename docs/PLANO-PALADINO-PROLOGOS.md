@@ -1,6 +1,6 @@
 # Plano: Paladino e prólogos de classe
 
-**Data:** 30/12/2026 · **Situação:** aprovado; etapas 1 a 3 feitas em 30/12, 4 e 5 por fazer · **Base:** `docs/LORE.md`, seções 3, 4.1 e 8
+**Data:** 30/12/2026 · **Situação:** aprovado; etapas 1 a 4 feitas em 30/12, 5 por fazer · **Base:** `docs/LORE.md`, seções 3, 4.1 e 8
 
 ## Objetivo
 

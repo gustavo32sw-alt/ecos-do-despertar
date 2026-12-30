@@ -10,6 +10,7 @@ export const NPCS = {
   bento: { name: 'Bento', role: 'Minerador' },
   varek: { name: 'Varek', role: 'Mercador das sombras' },
   tomas: { name: 'Padre Tomás', role: 'Guardião da capela' },
+  daiki: { name: 'Daiki Kuroda', role: 'Mestre do dōjō' },
 } as const
 export type NpcId = keyof typeof NPCS
 
@@ -70,6 +71,10 @@ export const TALKS: Talk[] = [
   { npc: 'tomas', quest: 'P1', status: 'Active', lines: ['O relicário... ele não reage assim há anos. Sou Tomás. Já fui da Vigília do Alvorecer.', 'Fé se mede segurando golpe. Segure a defesa na frente do boneco do adro, três vezes. No instante certo, você apara.', 'Depois acenda os braseiros. O que vier com o fogo, derrube. E traga o Badalo que caiu ao pé da torre.'] },
   { npc: 'tomas', quest: 'P1', status: 'Completed', lines: ['Guarde o voto limpo. Há quem venda o nosso símbolo na cidade por duas moedas.'] },
   { npc: 'tomas', lines: ['A capela está aberta. O sino é que anda calado.'] },
+  { npc: 'daiki', quest: 'P2', status: 'ReadyToTurnIn', lines: ['Chega. Você parou o corte antes de eu pedir. Isso não se ensina.', 'A bokken fica comigo. Amanhã eu acendo a forja e falamos de aço.'] },
+  { npc: 'daiki', quest: 'P2', status: 'Active', lines: ['...Já nos vimos? Não. Esqueça. Daiki. Tome a bokken: madeira primeiro.', 'Três lições. Leia o poste e esquive quando o golpe vier. Depois feche três cortes seguidos nos alvos.', 'Por último, eu. Ataque sem pressa: quem quer vencer depressa já perdeu o fio.'] },
+  { npc: 'daiki', quest: 'P2', status: 'Completed', lines: ['A forja ainda está fria. Aço apressado quebra, e aluno também.'] },
+  { npc: 'daiki', lines: ['O dōjō não recebe visita. Recebe aluno.'] },
   { npc: 'bento', lines: ['O veio volta a crescer se a gente respeitar. Bata, espere, bata de novo.'] },
 ]
 

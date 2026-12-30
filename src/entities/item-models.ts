@@ -22,6 +22,13 @@ export function katana(id: WeaponId): THREE.Group {
     .add(tube([v(0, 0, 0.07), v(0.006, 0, 0.43), v(0.028, 0, 0.78), v(0.055, 0, 0.94)], [0.023, 0.018, 0.012, 0.002], 8), 0xc6ced0)
   return new THREE.Group().add(s.mesh())
 }
+/** Espada de treino: a forma da katana, em madeira. */
+export function bokken(): THREE.Group {
+  const s = new Sculpt(false)
+    .add(tube([v(0, 0, -0.19), v(0, 0, 0.06)], [0.024, 0.024], 8), 0x5a3a24)
+    .add(tube([v(0, 0, 0.06), v(0.006, 0, 0.43), v(0.028, 0, 0.78), v(0.055, 0, 0.94)], [0.024, 0.021, 0.018, 0.012], 8), 0xb98a54)
+  return new THREE.Group().add(s.mesh())
+}
 /** Cajado ao longo de +Z. O Arcanista já tem modelo próprio. */
 export function staff(id: WeaponId): THREE.Group {
   if (id === 'arcane') return weaponModel(id)

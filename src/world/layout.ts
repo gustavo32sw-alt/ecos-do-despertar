@@ -20,6 +20,7 @@ export const PLACES = {
   stable: { name: 'Estábulo', ...at(-70, -46) },
   eldric_home: { name: 'Arquivo de Eldric', ...at(-62, 47) },
   garden: { name: 'Hortas', ...at(-73, 5) },
+  dojo: { name: 'Dōjō de Daiki', ...at(66, 51) },
   chapel: { name: 'Capela do Campanário', ...at(-34, 54) },
   gate_north: { name: 'Portão da floresta', ...at(30, 85) },
   clearing: { name: 'Primeira clareira', ...at(55, 130) },
@@ -53,6 +54,9 @@ export const PATHS: { width: number; points: Point[] }[] = [
   { width: 3, points: [p(-34, 18), p(-52, 8), p(-64, 5)] },
   { width: 3, points: [p(-32, -13), p(-52, -26), p(-64, -36)] },
   { width: 3, points: [p(10, 2), p(36, 8), p(60, 16)] },
+  // Dōjō e pátio.
+  { width: 2.6, points: [p(46, 11), p(54, 28), p(66, 39)] },
+  { width: 13, points: [p(63, 40), p(69, 40)] },
   // Capela e adro.
   { width: 3, points: [p(-16, 14), p(-22, 30), p(-33, 43)] },
   { width: 13, points: [p(-36, 42), p(-31, 42)] },
