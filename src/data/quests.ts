@@ -54,7 +54,7 @@ export const QUESTS = {
   },
   Q04: {
     title: 'Os caçadores ausentes',
-    summary: 'Dois caçadores saíram ao amanhecer e não voltaram. O acampamento deles fica a leste da bifurcação.',
+    summary: 'Dois caçadores saíram há quatro dias, com comida para três, e não voltaram. O acampamento deles fica a leste da bifurcação.',
     routes: [{ objectives: [
       { id: 'bow', text: 'Examinar o arco partido', event: 'inspect:clue_bow', count: 1, target: 'clue_bow' },
       { id: 'tracks', text: 'Examinar os rastros luminosos', event: 'inspect:clue_tracks', count: 1, target: 'clue_tracks' },

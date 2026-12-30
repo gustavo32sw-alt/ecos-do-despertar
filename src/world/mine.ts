@@ -323,7 +323,7 @@ export function buildMine() {
     addCircle(p.x, p.z, 0.8)
   }
   slab('root', at(309, 263), 2.4, 'Raiz', '“Primeiro a Raiz: o que segura não se move.” O traço é fundo e muito mais velho que a vila.')
-  slab('flame', at(328, 262), -2.4, 'Chama', '“Depois a Chama: o que move não se apaga.” A sua Essência esquenta quando você passa a mão.')
+  slab('flame', at(328, 262), -2.4, 'Chama', '“Depois a Chama: o que move não se apaga.” A pedra esquenta quando você passa a mão.')
 
   // Porta antiga, no fim. As duas folhas descem quando as três inscrições foram lidas.
   const gateAt = at(316, 289.4)

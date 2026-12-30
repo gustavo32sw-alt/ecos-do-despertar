@@ -1,4 +1,5 @@
 import type { QuestStatus } from '../game/state.ts'
+import type { EssenceId } from './creation.ts'
 import type { QuestId } from './quests.ts'
 
 export const NPCS = {
@@ -11,7 +12,7 @@ export const NPCS = {
 } as const
 export type NpcId = keyof typeof NPCS
 
-type Talk = { npc: NpcId; quest?: QuestId; status?: QuestStatus; lines: string[] }
+type Talk = { npc: NpcId; quest?: QuestId; status?: QuestStatus; essence?: EssenceId; lines: string[] }
 
 /** Vale a primeira fala que combina com o progresso; as sem `quest` são a conversa padrão. */
 export const TALKS: Talk[] = [
@@ -55,7 +56,9 @@ export const TALKS: Talk[] = [
   { npc: 'eldric', quest: 'Q05', status: 'ReadyToTurnIn', lines: ['Espere. Não o coloque na mesa... veja como ele acende quando você respira.', 'Esta marca pertence à era da Ruptura. Preciso ver de onde você o trouxe.', 'O veio aponta para a Mina de Pedraluz. Se há mais destes lá embaixo, a vila inteira está dormindo sobre um segredo.'] },
   { npc: 'eldric', quest: 'Q05', status: 'Active', lines: ['Uma luz que pulsa, ao norte? Traga-me um fragmento, com cuidado. Não o aperte. Ele aperta de volta.'] },
   { npc: 'eldric', quest: 'Q05', status: 'Completed', lines: ['Ainda estou decifrando o fragmento. A mina é a leste da clareira do cristal. Se a pedra cantar, não cante de volta.'] },
-  { npc: 'eldric', lines: ['A Essência vive em tudo que respira. A sua é chama; está escrito no jeito como você anda.'] },
+  { npc: 'eldric', essence: 'flame', lines: ['A Essência vive em tudo que respira. A sua é chama; está escrito no jeito como você anda.'] },
+  { npc: 'eldric', essence: 'life', lines: ['A Essência vive em tudo que respira. A sua é vida; até as plantas do meu parapeito se viram quando você entra.'] },
+  { npc: 'eldric', essence: 'stone', lines: ['A Essência vive em tudo que respira. A sua é terra; o assoalho range mais baixo quando você para.'] },
   { npc: 'bento', quest: 'Q06', status: 'ReadyToTurnIn', lines: ['Minha marreta! E o lampião! Me dê aqui, antes que eu chore na sua frente.', 'A picareta é sua. Já tenho a reserva, e você tem cara de quem vai precisar.', 'Afaste-se. Este desabamento e eu temos três dias de conversa atrasada.'] },
   { npc: 'bento', quest: 'Q06', status: 'Active', lines: ['Luz de gente! Achei que fossem os goblins de novo. Bento, minerador, três dias preso ao próprio orgulho.', 'O teto caiu e eles levaram minhas ferramentas: a picareta no pátio, o lampião na galeria, a marreta no ramal norte.', 'Os dois caçadores passaram por aqui antes. Andando para a luz. Nem me ouviram.'] },
   { npc: 'bento', quest: 'Q07', status: 'Active', lines: ['Eu abri a pedra, mas o que tem atrás não é obra de minerador. As paredes estão escritas.', 'Pedra escura com ferrugem é ferro. A violeta é Pedraluz. A azul não é minério: deixe onde está.'] },
@@ -64,6 +67,10 @@ export const TALKS: Talk[] = [
   { npc: 'varek', lines: ['As outras bancas? Reservadas. Os donos ainda não chegaram a este mundo.', 'Olhe à vontade. Olhar é barato.'] },
   { npc: 'bento', lines: ['O veio volta a crescer se a gente respeitar. Bata, espere, bata de novo.'] },
 ]
+
+/** A fala que vale agora para este morador. */
+export const talkOf = (npc: NpcId, state: { essence: EssenceId; quests: Record<QuestId, { status: QuestStatus }> }): Talk =>
+  TALKS.find((t) => t.npc === npc && (!t.quest || state.quests[t.quest].status === t.status) && (!t.essence || t.essence === state.essence))!
 
 /** Dita no lugar da conversa quando o jogador chega com a encomenda completa; a chave é o objetivo. */
 /** Cena final do capítulo, uma legenda por vez. */

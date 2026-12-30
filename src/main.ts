@@ -2,7 +2,7 @@ import './ui/style.css'
 import * as THREE from 'three'
 import { Effects } from './combat/effects.ts'
 import { CREATURES, type CreatureId } from './data/creatures.ts'
-import { ENDING, NPCS, TALKS, THANKS, type NpcId } from './data/dialogue.ts'
+import { ENDING, NPCS, THANKS, talkOf, type NpcId } from './data/dialogue.ts'
 import { ITEMS } from './data/items.ts'
 import { RECIPES, type Recipe, type RecipeId } from './data/recipes.ts'
 import { loadAssets } from './engine/assets.ts'
@@ -381,7 +381,7 @@ function run(): void {
     if (person) {
       player.face(person.position)
       const { id } = person
-      const talk = TALKS.find((t) => t.npc === id && (!t.quest || state.quests[t.quest].status === t.status))!
+      const talk = talkOf(id, state)
       const ready = delivery(state, id)
       setMode('talk')
       sound.talk()

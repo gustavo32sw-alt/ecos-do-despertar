@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { current, deliver, delivery, emit, side, tracked, wanted, ways, touchSeal, type Seal } from '../src/game/quests.ts'
 import { addItem, campFits, count, craft, gainXp, maxHp, newGame, packCamp, parseSave, pitchCamp, type GameState } from '../src/game/state.ts'
 import { ARMS, CLASSES, EYES, HAIRS, RACES, SIZE, SKINS, defaultLook, outfits, raceOf, stylesFor, weaponName, type Choice, type RaceId } from '../src/data/creation.ts'
-import { THANKS } from '../src/data/dialogue.ts'
+import { THANKS, talkOf } from '../src/data/dialogue.ts'
 import { QUESTS, type Objective } from '../src/data/quests.ts'
 import { RECIPES, type Recipe } from '../src/data/recipes.ts'
 import { GLADE, edgeDistance, inHaven, pathDistance } from '../src/world/layout.ts'
@@ -321,4 +321,9 @@ test('classes: as novas entram com arma própria, vida coerente e voltam do save
 test('save de antes da cor dos olhos abre com o olho original', () => {
   const { eyes: _, ...look } = defaultLook('viajante')
   assert.equal(parseSave(JSON.stringify({ version: 1, name: 'Antigo', body: 'viajante', look })).look.eyes, 0)
+})
+
+test('Eldric reconhece a Essência de cada jogador', () => {
+  for (const [essence, word] of [['flame', 'chama'], ['life', 'vida'], ['stone', 'terra']] as const)
+    assert.match(talkOf('eldric', newGame('Teste', { essence })).lines[0], new RegExp(`A sua é ${word}`))
 })

@@ -2,7 +2,7 @@
 
 **Data:** 30/12/2026 · **Cobre:** Capítulo I · **Fontes:** textos do jogo (`src/data/`, `src/world/`) e `docs/GDD.md`
 
-As seções 1 a 8 trazem o que está no jogo, com complementos do GDD marcados com **[GDD]**. A seção 9 traz ideias ainda fora do jogo. A seção 10 lista os mistérios em aberto e a 11, as contradições a resolver. Contém spoilers do final do capítulo.
+As seções 1 a 8 trazem o que está no jogo, com complementos do GDD marcados com **[GDD]**. A seção 9 traz ideias ainda fora do jogo, a 10 lista os mistérios em aberto e a 11 registra as decisões que fecharam contradições. Contém spoilers do final do capítulo.
 
 ---
 
@@ -14,7 +14,7 @@ As seções 1 a 8 trazem o que está no jogo, com complementos do GDD marcados c
 
 **A Grande Ruptura.** Há séculos, a Grande Ruptura dispersou o conhecimento sobre a Essência **[GDD]**. No jogo, Eldric reconhece no cristal pulsante uma marca "da era da Ruptura".
 
-**A Essência.** É uma capacidade própria dos seres vivos. Nas palavras de Eldric: "A Essência vive em tudo que respira." Cada pessoa tem uma Essência nativa, permanente **[GDD]**. O jogador escolhe entre Chama, Vida e Terra.
+**A Essência.** É uma capacidade própria dos seres vivos. Nas palavras de Eldric: "A Essência vive em tudo que respira." Ele percebe a de cada um: a chama no jeito de andar, a vida nas plantas que se viram, a terra no assoalho que range mais baixo. Cada pessoa tem uma Essência nativa, permanente **[GDD]**. O jogador escolhe entre Chama, Vida e Terra.
 
 **Dois minerais que não se confundem:**
 
@@ -52,6 +52,17 @@ As seções 1 a 8 trazem o que está no jogo, com complementos do GDD marcados c
 | **Tharok** | Guardião das ruínas | Mais árvore que bicho. Segundo Eldric: "Não é um monstro. É uma ordem antiga que ninguém lembrou de cancelar." |
 | **Os dois caçadores** | Desaparecidos | Sem nome revelado. Caminharam até a luz por vontade própria, ou quase. |
 
+### Origem das classes
+
+| Classe | De onde vem |
+|---|---|
+| **Espadachim** | A esgrima das estradas. Nasceu com as escoltas de caravana, que precisavam vencer antes de o assaltante sacar. |
+| **Guardião** | A tradição das vilas sem muralha. Quando o perigo vinha, alguém com escudo virava o portão. |
+| **Vanguarda** | Veio das minas. Quem passava o dia quebrando rocha descobriu que o mesmo golpe servia fora dali. |
+| **Samurai** | Um caminho trazido por mestres andarilhos de além das montanhas. Ensina a ler o ataque antes de responder. |
+| **Arqueiro** | O ofício dos caçadores de beira de mata, como os de Lyra. Quem erra a flecha volta sem jantar. |
+| **Arcano** | Herda o pouco que restou do saber da Essência depois da Grande Ruptura. O cajado guarda o que os livros perderam. |
+
 ---
 
 ## 4. A história do Capítulo I
@@ -62,7 +73,7 @@ As seções 1 a 8 trazem o que está no jogo, com complementos do GDD marcados c
 
 **3. Além dos portões.** Lyra o manda reconhecer a floresta. Na placa da bifurcação, alguém riscou o destino do norte e escreveu "luz".
 
-**4. Os caçadores ausentes.** No acampamento há um arco partido sem marca de lâmina, com pó azul na quebra. A comida para três dias está intocada. As pegadas ainda brilham: os dois não fugiram, andaram devagar e em linha reta para o norte. O bilhete diz: "A luz responde quando a gente chama. Vamos ver de perto."
+**4. Os caçadores ausentes.** Dois caçadores saíram há quatro dias e não voltaram. No acampamento há um arco partido sem marca de lâmina, com pó azul na quebra. A comida para três dias está intocada. As pegadas ainda brilham: os dois não fugiram, andaram devagar e em linha reta para o norte. O bilhete diz: "A luz responde quando a gente chama. Vamos ver de perto."
 
 **5. O cristal que responde.** O viajante leva um fragmento azul a Eldric, que reconhece a marca da Ruptura. O veio aponta para a mina: "a vila inteira está dormindo sobre um segredo".
 
@@ -109,8 +120,9 @@ Por cima das letras antigas, os dois caçadores riscaram seus nomes à faca. Emb
 1. **Antes da vila:** alguém escreve nas paredes da mina e das ruínas.
 2. **Há séculos:** a Grande Ruptura **[GDD]**. Tharok guarda a porta "durante séculos".
 3. **Pouco antes da história:** alguém esvazia o primeiro selo sem acordar Tharok.
-4. **Dias antes:** os caçadores seguem a luz e o teto da mina cai sobre a saída de Bento.
-5. **Presente:** o viajante chega e o Capítulo I acontece.
+4. **Quatro dias antes da investigação:** os caçadores saem, deixam a comida intocada e seguem a luz até a mina, onde Bento os vê passar.
+5. **Pouco depois:** o teto cai e Bento fica preso por três dias.
+6. **Presente:** o viajante investiga e o Capítulo I acontece.
 
 O jogo não diz a data exata do roubo nem a ordem entre ele e o sumiço dos caçadores.
 
@@ -138,6 +150,7 @@ O jogo não diz a data exata do roubo nem a ordem entre ele e o sumiço dos caç
 
 - **Amarras de Pedraluz:** correntes que apertam quando a Essência puxa.
 - **Cerne do Guardião:** madeira de Tharok, ainda morna.
+- **Montante do Guardião:** lâmina de molde antigo. O Lobo Branco dormia sobre uma, e Boris sabe fazer outra igual.
 - **Runa da Raiz:** tem o mesmo traço do primeiro sinal dos selos.
 - **Anel do Segundo Fôlego:** fica "morno depois de cada susto".
 
@@ -164,17 +177,18 @@ O jogo não diz a data exata do roubo nem a ordem entre ele e o sumiço dos caç
 6. O que causou a Grande Ruptura?
 7. Quem construiu Kael'Thar e deu a ordem a Tharok?
 8. Quem pregou o bilhete na taverna? A assinatura "V." aponta para Varek, mas o jogo não confirma.
-9. De onde veio o Lobo Branco?
+9. De onde veio o Lobo Branco, e de quem era a lâmina sobre a qual ele dormia?
 
 ---
 
-## 11. Contradições a resolver
+## 11. Decisões de 30/12/2026
 
-| Ponto | Problema |
+| Ponto | Como ficou |
 |---|---|
-| **Boris ou Borin** | O jogo mostra "Boris"; o GDD usa "Borin". |
-| **Tempo do sumiço** | A missão diz que os caçadores "saíram ao amanhecer e não voltaram", o que sugere o mesmo dia. Bento, preso há três dias, diz que eles passaram antes. |
-| **Essência do jogador** | Eldric diz "A sua é chama" mesmo para quem escolheu Vida ou Terra. A inscrição da Chama também diz que a Essência do jogador esquenta. |
-| **Montante do Guardião** | A descrição diz que a lâmina foi recuperada da floresta, mas também dá para forjá-la com Boris. |
-| **Classes novas** | Samurai, Arqueiro e Arcano ainda não têm origem na história. |
-| **Nomes** | O GDD ainda trata Aetheryn, Vale de Eldren, Valebruma e o nome do jogo como provisórios. |
+| **Nome do ferreiro** | Boris, como já aparecia no jogo. |
+| **Tempo do sumiço** | Os caçadores saíram há quatro dias. Bento os viu passar e ficou preso logo depois, por três dias. |
+| **Essência do jogador** | Eldric tem uma fala para cada Essência. Na inscrição da Chama, quem esquenta é a pedra. |
+| **Montante do Guardião** | O Lobo Branco guardava uma lâmina antiga e Boris faz outra no mesmo molde. |
+| **Classes** | As seis têm origem, mostrada no menu Habilidades. |
+
+**Ainda provisórios:** Aetheryn, Vale de Eldren, Valebruma e o nome do jogo.

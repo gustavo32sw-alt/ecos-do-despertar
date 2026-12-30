@@ -70,7 +70,7 @@ Conferido em 30/12/2026: `npm test` (30 de 30 passam), `npm run build` (compila;
 
 ### A registrar ou decidir
 
-- O jogo mostra **"Boris"**; os três documentos dizem **"Borin"** (o ID interno é `borin`).
+- O ferreiro se chama **Boris** (30/12). Os três documentos de origem diziam "Borin"; o ID interno continua `borin`.
 - `docs/ASSETS.md` não registra origem de `samurai`, `cajado_arcanista`, `montante_guardiao`, `espada_aventureiro`, `espada_pedraluz` e dos `loot_*`.
 - Cajado Arcanista, Montante do Guardião, os lobos e o traje Samurai não constavam dos três documentos.
 
@@ -132,7 +132,7 @@ Convenção: `X` leste/oeste, `Y` altura, `Z` norte/sul; origem no poço da pra�
 | `caravan` | Chegada da caravana | 0, -90 | Spawn e introdução |
 | `square` | Praça e poço | 0, 0 | Orientação, comércio futuro |
 | `tavern` | Taverna de Mira | -34, -24 | Acolhimento e trabalho |
-| `forge` | Ferraria de Borin | 40, -20 | Minério, tutorial, forja, reparo |
+| `forge` | Ferraria de Boris | 40, -20 | Minério, tutorial, forja, reparo |
 | `guild` | Posto da guilda | 30, 37 | Missões; grupos no futuro |
 | `market` | Lotes de comércio | -33, 28 | Três bancadas vazias; posse futura |
 | `training` | Campo de treino | 70, 18 | Combate inicial |
@@ -162,8 +162,8 @@ O jogador chega como viajante, conhece formas de ganhar as primeiras moedas, inv
 
 | ID | Nome | Gatilho | Objetivo | Resultado |
 |---|---|---|---|---|
-| `Q01` | Uma nova jornada | Chegada | Conversar com Mira, Borin e Lyra | Diário e mapa |
-| `Q02` | Primeiras moedas | Q01 | Ervas para Mira **ou** lenha para Borin **ou** treino | Progresso equivalente |
+| `Q01` | Uma nova jornada | Chegada | Conversar com Mira, Boris e Lyra | Diário e mapa |
+| `Q02` | Primeiras moedas | Q01 | Ervas para Mira **ou** lenha para Boris **ou** treino | Progresso equivalente |
 | `Q03` | Além dos portões | Q02 | Primeira clareira e trilha | Floresta no mapa |
 | `Q04` | Os caçadores ausentes | Q03 | Pistas e pertences | Acesso ao cristal |
 | `Q05` | O cristal que responde | Q04 | Levar o cristal a Eldric | Mina marcada |
@@ -181,7 +181,7 @@ Estados: `Locked → Available → Active → ReadyToTurnIn → Completed`. Obje
 | ID | Personagem | Local | Papel |
 |---|---|---|---|
 | `mira` | Mira | Taverna | Acolhimento, trabalho, comércio |
-| `borin` | Borin | Ferraria | Ferreiro e mestre de ofício |
+| `borin` | Boris | Ferraria | Ferreiro e mestre de ofício |
 | `lyra` | Lyra | Guilda / portão | Investigação da floresta |
 | `eldric` | Eldric | Arquivo | Essência, cristal, ruínas |
 | `varek` | Varek | Mercado oculto | Rumores (opcional) |
@@ -194,7 +194,7 @@ Um NPC de profissão pode passar o serviço a um jogador quando houver lojas onl
 - Mira: "Valebruma sempre precisa de mãos dispostas. Você pode começar na ferraria, no mercado ou na trilha."
 - Lyra: "Os animais estão evitando a clareira. Há luz entre as árvores onde não deveria haver."
 - Eldric: "Esta marca pertence à era da Ruptura. Preciso ver de onde você o trouxe."
-- Borin: "Se a mina parar, nossa vila para junto. Traga minério e eu preparo o que a expedição precisa."
+- Boris: "Se a mina parar, nossa vila para junto. Traga minério e eu preparo o que a expedição precisa."
 - Eldric, final: "Este mapa mostra vários selos. Um deles já estava vazio quando chegamos."
 
 Cena final: sequência curta com câmera, fade e legendas, sem vídeo pré-renderizado.
@@ -454,7 +454,7 @@ Marcado só o que tem evidência.
 
 ## 16. Decisões pendentes
 
-1. Nome definitivo do jogo; confirmar Aetheryn, Vale de Eldren, Valebruma, minérios, classes, runas, tiers e itens. **Borin ou Boris?**
+1. Nome definitivo do jogo; confirmar Aetheryn, Vale de Eldren, Valebruma, minérios, classes, runas, tiers e itens.
 2. Origem e licença de cada asset, incluindo o corpo base, antes de publicar.
 3. ~~As seis criaturas da prancha entram no jogo?~~ Decidido em 30/12: entram, junto com os mobs do Unity. Falta a prancha para refazer os corpos.
 4. Dimensões finais dos setores, hardware alvo, mobile.

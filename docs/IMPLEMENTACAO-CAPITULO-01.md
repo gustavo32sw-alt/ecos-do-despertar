@@ -18,7 +18,7 @@
 
 ## Decisões minhas, a revisar
 
-- Visual de Mira, Borin, Lyra, Eldric e dos três viajantes: o GDD só descreve papéis.
+- Visual de Mira, Boris, Lyra, Eldric e dos três viajantes: o GDD só descreve papéis.
 - Feminino e Goblin são aparências jogáveis na tela inicial. O inimigo "Goblin Batedor" usa o mob já existente.
 - Dano, vida, preços, experiência e tempos são provisórios.
 - A mina é um setor separado, a leste (perto da coordenada do GDD), ligado ao vale por portas com escurecimento de tela. Tem mapa próprio.
@@ -39,7 +39,7 @@
 - Kit de Acampamento: forja (5 lenhas, 2 fibras, 1 pele, 2 lascas, 2 ferros) ou Varek (90 moedas). Um por jogador, montado de uma vez só, com prévia verde ou vermelha. Desmontar devolve o kit. Descanso, cozinha e duração não estão definidos no GDD: o acampamento não dá bônus e a caixa não guarda itens.
 - Mercado das Sombras: o GDD sugeria (-120, -95); ficou em (-106, -80) porque ali o terreno acaba. Aberto a qualquer hora, sem relógio de noite. Bancas vazias avisam que lojas de jogadores dependem do online. O mapa só mostra o lugar depois que a hera é afastada.
 - QO1 começa num bilhete na taverna ou num papel na mina, a partir do fim da Q05, e nunca expira. Paga 20 moedas e 60 de experiência.
-- Runa da Raiz: o golpe pesado reduz o passo do alvo a 35% por 3,5 s (Tharok: 60% por 2 s) e fica 25% mais lento. Precisa do encaixe feito por Borin (2 ferros, 2 Pedraluz).
+- Runa da Raiz: o golpe pesado reduz o passo do alvo a 35% por 3,5 s (Tharok: 60% por 2 s) e fica 25% mais lento. Precisa do encaixe feito por Boris (2 ferros, 2 Pedraluz).
 - Anel do Segundo Fôlego: 140 moedas com Varek; escapar de um golpe esquivando baixa o vigor da próxima esquiva de 22 para 9, por 4 s.
 - Visual e falas de Varek, preços e números acima são propostas.
 

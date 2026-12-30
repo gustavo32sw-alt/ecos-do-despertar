@@ -1,6 +1,6 @@
 export const ITEMS = {
   staff_arcane: { name: 'Cajado Arcanista', icon: 'staff_arcane', kind: 'Arma', text: 'Cristal para canalizar Essência. Equipe na página Personagem.' },
-  greatsword_guardian: { name: 'Montante do Guardião', icon: 'greatsword_guardian', kind: 'Arma', text: 'Lâmina pesada recuperada da floresta. Equipe na página Personagem.' },
+  greatsword_guardian: { name: 'Montante do Guardião', icon: 'greatsword_guardian', kind: 'Arma', text: 'Lâmina pesada de molde antigo. O Lobo Branco dormia sobre uma; Boris sabe fazer outra igual. Equipe na página Personagem.' },
   herb: { name: 'Erva do Vale', icon: 'herb', kind: 'Recurso', text: 'Folhas perfumadas das hortas e clareiras. Mira usa em caldos e bálsamos.' },
   wood: { name: 'Lenha', icon: 'wood', kind: 'Recurso', text: 'Galho seco e firme. Alimenta o forno da ferraria.' },
   sling_part: { name: 'Peça de Atiradeira', icon: 'sling_part', kind: 'Material', text: 'Encaixe de madeira entalhada, solto por um Goblin Batedor.' },

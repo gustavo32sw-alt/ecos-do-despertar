@@ -1405,6 +1405,8 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           skill(ESSENCES[state.essence].skill, `${WEAPONS[state.weapon].essence} ESS`, keyName('essence'), ESSENCES[state.essence].art, ESSENCES[state.essence].text),
           h('h3', 'sec', `${CLASSES[state.class].skill} · sempre ativa`),
           h('p', 'hint', CLASSES[state.class].effect),
+          h('h3', 'sec', `Origem · ${CLASSES[state.class].name}`),
+          h('p', 'hint', CLASSES[state.class].origin),
           h('p', 'hint', 'Árvores de classe, Essência e profissão expandem após o Capítulo I.'),
         ),
       )

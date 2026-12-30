@@ -41,36 +41,42 @@ export const ARMS: Record<Arm, { light: [name: string, tag: string, text: string
   },
 }
 
-/** Multiplicadores sobre o Espadachim, que é a medida do jogo. `focus`: ritmo da Essência; `answer`: força do golpe após esquivar ou aparar. */
-export type Class = { arm: Arm; focus?: number; answer?: number; name: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number }
+/** Multiplicadores sobre o Espadachim, que é a medida do jogo. `focus`: ritmo da Essência; `answer`: força do golpe após esquivar ou aparar; `origin`: de onde vem a classe na história. */
+export type Class = { arm: Arm; focus?: number; answer?: number; name: string; origin: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number }
 export const CLASSES = {
   espadachim: {
-    arm: 'blade', name: 'Espadachim', text: 'Velocidade e sequências.',
+    arm: 'blade', name: 'Espadachim', origin: 'A esgrima das estradas. Nasceu com as escoltas de caravana, que precisavam vencer antes de o assaltante sacar.',
+    text: 'Velocidade e sequências.',
     skill: 'Mão leve', effect: 'A sequência de golpes mais rápida com lâmina.',
     hp: 1, pace: 1, move: 1, light: 1, heavy: 1, guard: 1, parry: 1,
   },
   guardiao: {
-    arm: 'blade', name: 'Guardião', text: 'Defesa. Leva escudo.',
+    arm: 'blade', name: 'Guardião', origin: 'A tradição das vilas sem muralha. Quando o perigo vinha, alguém com escudo virava o portão.',
+    text: 'Defesa. Leva escudo.',
     skill: 'Muralha', effect: '+25% de vida, defender gasta metade do Vigor e aparar é mais fácil. Bate 10% mais fraco.',
     hp: 1.25, pace: 0.92, move: 0.95, light: 0.9, heavy: 0.9, guard: 0.5, parry: 1.4,
   },
   vanguarda: {
-    arm: 'blade', name: 'Vanguarda', text: 'Impacto. Usa uma lâmina maior.',
+    arm: 'blade', name: 'Vanguarda', origin: 'Veio das minas. Quem passava o dia quebrando rocha descobriu que o mesmo golpe servia fora dali.',
+    text: 'Impacto. Usa uma lâmina maior.',
     skill: 'Quebra-linha', effect: 'O golpe pesado bate 35% mais forte e os leves, 20%. Ataca mais devagar.',
     hp: 1.1, pace: 0.84, move: 0.95, light: 1.2, heavy: 1.35, guard: 1.2, parry: 1,
   },
   samurai: {
-    arm: 'katana', answer: 1.6, name: 'Samurai', text: 'Leitura e precisão. Usa katana.',
+    arm: 'katana', answer: 1.6, name: 'Samurai', origin: 'Um caminho trazido por mestres andarilhos de além das montanhas. Ensina a ler o ataque antes de responder.',
+    text: 'Leitura e precisão. Usa katana.',
     skill: 'Contra-corte', effect: 'Esquivar ou aparar na hora certa deixa o próximo golpe 60% mais forte por 3 segundos. 5% menos vida.',
     hp: 0.95, pace: 0.97, move: 1, light: 1, heavy: 1.1, guard: 1, parry: 1.2,
   },
   arqueiro: {
-    arm: 'bow', name: 'Arqueiro', text: 'Distância e mobilidade. Usa arco.',
+    arm: 'bow', name: 'Arqueiro', origin: 'O ofício dos caçadores de beira de mata, como os de Lyra. Quem erra a flecha volta sem jantar.',
+    text: 'Distância e mobilidade. Usa arco.',
     skill: 'Pés leves', effect: 'Anda 8% mais rápido e atira a até 15 metros. 12% menos vida e defesa mais cara.',
     hp: 0.88, pace: 1, move: 1.08, light: 1, heavy: 1, guard: 1.3, parry: 0.9,
   },
   arcano: {
-    arm: 'staff', focus: 2, name: 'Arcano', text: 'Magia em área. Usa cajado.',
+    arm: 'staff', focus: 2, name: 'Arcano', origin: 'Herda o pouco que restou do saber da Essência depois da Grande Ruptura. O cajado guarda o que os livros perderam.',
+    text: 'Magia em área. Usa cajado.',
     skill: 'Fluxo', effect: 'A Essência volta duas vezes mais rápido e a skill recarrega na metade do tempo. 18% menos vida.',
     hp: 0.82, pace: 1, move: 1, light: 1, heavy: 0.9, guard: 1.3, parry: 0.9,
   },
