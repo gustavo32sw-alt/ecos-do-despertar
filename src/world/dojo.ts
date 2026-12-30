@@ -26,6 +26,15 @@ export function buildDojo(): THREE.Group {
   reserve(at(66, 40), 10)
 
   const group = new THREE.Group().add(house)
+  // Bigorna de Daiki, com um brasão de cerejeira gasto na base.
+  const spot = at(61.5, 47)
+  const anvil = new Sculpt().box(0.9, 0.55, 0.7, dark, { at: [0, 0.25, 0] }).box(0.55, 0.3, 0.45, 0x4b5160, { at: [0, 0.65, 0] }).box(1.2, 0.26, 0.55, 0x5a6172, { at: [0, 0.93, 0] })
+  for (let i = 0; i < 5; i++) anvil.add(new THREE.SphereGeometry(0.055, 8, 6), 0xb98a93, { at: [Math.sin(i * 1.257) * 0.08, 0.27 + Math.cos(i * 1.257) * 0.08, 0.36], scale: [1, 1, 0.3] })
+  const forge = anvil.mesh()
+  forge.position.set(spot.x, height(spot.x, spot.z), spot.z)
+  addCircle(spot.x, spot.z, 0.6)
+  group.add(forge)
+
   // Postes nos cantos do pátio.
   for (const [e, n] of [[57.5, 45], [57.5, 35], [75.5, 35], [75.5, 45]]) {
     const p = at(e, n)

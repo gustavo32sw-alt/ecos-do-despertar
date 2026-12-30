@@ -48,6 +48,13 @@ export const VOWS = {
   fardo: { name: 'Fardo', text: 'Com menos de 40% da vida, bate 25% mais forte.' },
 }
 export type VowId = keyof typeof VOWS
+/** As três lâminas do Samurai: ritmo, alcance (m somados) e dano. `length` é só o desenho. */
+export const BLADES = {
+  curta: { name: 'Curta', title: 'Kaze', text: 'Mais rápida, alcance menor, dano 10% menor.', pace: 1.1, reach: -0.35, power: 0.9, length: 0.74 },
+  media: { name: 'Média', title: 'Mizu', text: 'O equilíbrio: ritmo, alcance e dano de sempre.', pace: 1, reach: 0, power: 1, length: 1 },
+  longa: { name: 'Longa', title: 'Yama', text: 'Mais lenta, alcance maior, dano 15% maior.', pace: 0.9, reach: 0.45, power: 1.15, length: 1.26 },
+}
+export type BladeId = keyof typeof BLADES
 /** Nome de quem não escreve um. */
 export const defaultName = (role: ClassId, gender: Gender): string => (role === 'paladino' ? (gender === 'f' ? 'Lívia' : 'Cassian') : 'Viajante')
 

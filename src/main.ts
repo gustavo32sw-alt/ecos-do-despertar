@@ -4,7 +4,7 @@ import './ui/style.css'
 import * as THREE from 'three'
 import { Effects } from './combat/effects.ts'
 import { CREATURES, type CreatureId } from './data/creatures.ts'
-import { ENDING, NPCS, THANKS, talkOf, type NpcId } from './data/dialogue.ts'
+import { ENDING, NPCS, THANKS, talkOf, type NpcId, forging } from './data/dialogue.ts'
 import { ITEMS } from './data/items.ts'
 import { RECIPES, type Recipe, type RecipeId } from './data/recipes.ts'
 import { loadAssets, type CharacterName } from './engine/assets.ts'
@@ -21,7 +21,7 @@ import { Player } from './entities/player.ts'
 import { locomotion } from './entities/poses.ts'
 import { Tharok } from './entities/tharok.ts'
 import { current, deliver, delivery, emit, side, tracked, ways, type QuestNews, wanted } from './game/quests.ts'
-import { ESSENCES, type Choice } from './data/creation.ts'
+import { BLADES, ESSENCES, type Choice } from './data/creation.ts'
 import { START, addItem, count, craft, gainXp, load, maxHp, newGame, packCamp, pitchCamp, save, type GameState } from './game/state.ts'
 import { createUi, type MenuTab } from './ui/ui.ts'
 import { buildCamp } from './world/camp.ts'
@@ -109,6 +109,7 @@ function run(): void {
   surface.add(grass)
   const props = buildProps()
   surface.add(props.group)
+  mine.inside.add(props.mineGroup)
   const spots = [...props.spots, ...mine.spots, ...ruins.spots, ...camp.spots, ...market.spots, ...chapel.spots]
   const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, chapel.group, dojo, props.group, water.group, pond.group])
   const effects = new Effects()
@@ -210,6 +211,7 @@ function run(): void {
           effects.burst(player.position.clone().setY(player.position.y + 1.2), ESSENCES[state.essence].color, 40, { speed: 3, gravity: -1.5, bright: 2 })
           if (!state.vow) setTimeout(() => mode === 'play' && openMenu('habilidades'), 2600)
         }
+        if (n.quest === 'P2' && !state.blade) setTimeout(() => mode === 'play' && openMenu('habilidades'), 2600)
       }
     }
     if (!news.length) return
@@ -252,6 +254,16 @@ function run(): void {
       close: resume,
       title: () => { store(); location.reload() },
       camp: () => { resume(); placing = true },
+      forged: () => {
+        resume()
+        setMode('talk')
+        sound.heavy()
+        ui.dialogue(NPCS.daiki.name, NPCS.daiki.role, forging(state.blade!), () => {
+          resume()
+          ui.toast(`Katana ${BLADES[state.blade!].name} forjada`, 'good')
+          store()
+        })
+      },
       settings: () => { storeSettings(); applyVolume(); ui.applySettings(); stage.setQuality(settings.quality) },
     }
     ui.menu(state, player, targets(), on, tab)
@@ -359,7 +371,10 @@ function run(): void {
     beasts.spawn('striker', DOJO.striker, 1.2)
     for (const place of DOJO.marks) beasts.spawn('mark', place, -1.2)
     beasts.spawn('sensei', DOJO.duel, 0)
-    for (const [kind, east, north] of HERDS) beasts.spawn(kind, at(east, north), kind === 'dummy' ? 0 : undefined)
+    beasts.spawn('leader', at(272, 222), -1.4)
+    // Os da mina chegam com a Q05: antes disso só o prólogo do Samurai entra lá, ainda no nível 1.
+    const mineOpen = () => state.quests.Q05.status === 'Completed'
+    for (const [kind, east, north] of HERDS) beasts.spawn(kind, at(east, north), kind === 'dummy' ? 0 : undefined, inMine(at(east, north).x) ? mineOpen : undefined)
     scene.add(beasts.group)
     player.onStrike = (strike) => {
       const hits = beasts.strike(player, strike) + boss.strike(player, strike)
@@ -379,7 +394,10 @@ function run(): void {
         ui.toast(`+1 ${ITEMS[item].name}`)
       }
       effects.burst(pending.position.clone().setY(pending.position.y + 0.5), item === 'pulse_crystal' ? 0x59c4ff : item === 'pedraluz' ? 0xb48bff : 0xc9ff9a, 14, { speed: 1.6, gravity: 1, bright: 1.6 })
-      notify(emit(state, `pick:${id}`))
+      if (id.startsWith('stone_')) {
+        state.quests.P2.progress[`got_${id.slice(6)}`] = 1
+        notify(emit(state, 'pick:prologue_stone'))
+      } else notify(emit(state, `pick:${id}`))
       store()
     }
     player.onDeath = () => setTimeout(() => {
@@ -509,6 +527,7 @@ function run(): void {
       if (mode === 'play') {
         player.update(beat, clock, input, [...beasts.monsters, ...boss.targets])
         beasts.update(beat, player, (event) => wanted(state, event))
+        awaken()
         boss.update(beat, player, ways(state).arena && !ways(state).vault)
         effects.update(beat)
         orbit.wide = boss.engaged
@@ -599,6 +618,19 @@ function run(): void {
     } else camp.preview()
     input.endFrame()
     stage.render(focus)
+  }
+
+  /** No meio da luta com o Lobo Líder, a skill escolhida na criação desperta. */
+  function awaken(): void {
+    if (state.quests.P2.status !== 'Active' || state.quests.P2.progress.awake) return
+    if (!beasts.monsters.some((m) => m.kind === 'leader' && m.onstage && m.alive && m.hp <= m.stats.hp / 2)) return
+    state.quests.P2.progress.awake = 1
+    player.essence = 100
+    const { color, skill } = ESSENCES[state.essence]
+    effects.ring(player.position, 3.2, color)
+    effects.burst(player.position.clone().setY(player.position.y + 1.2), color, 40, { speed: 3, gravity: -1.5, bright: 2 })
+    sound.quest()
+    ui.banner('Sua Essência despertou', `${skill}: ${keyName('essence')}`)
   }
 
   function explore(dt: number): void {

@@ -1,5 +1,5 @@
 import type { QuestStatus } from '../game/state.ts'
-import type { EssenceId } from './creation.ts'
+import { BLADES, type BladeId, type EssenceId } from './creation.ts'
 import type { QuestId } from './quests.ts'
 
 export const NPCS = {
@@ -14,7 +14,9 @@ export const NPCS = {
 } as const
 export type NpcId = keyof typeof NPCS
 
-type Talk = { npc: NpcId; quest?: QuestId; status?: QuestStatus; essence?: EssenceId; lines: string[] }
+type Talk = { npc: NpcId; quest?: QuestId; status?: QuestStatus; essence?: EssenceId
+  /** Só depois deste objetivo da quest. */
+  step?: string; lines: string[] }
 
 /** Vale a primeira fala que combina com o progresso; as sem `quest` são a conversa padrão. */
 export const TALKS: Talk[] = [
@@ -71,7 +73,9 @@ export const TALKS: Talk[] = [
   { npc: 'tomas', quest: 'P1', status: 'Active', lines: ['O relicário... ele não reage assim há anos. Sou Tomás. Já fui da Vigília do Alvorecer.', 'Fé se mede segurando golpe. Segure a defesa na frente do boneco do adro, três vezes. No instante certo, você apara.', 'Depois acenda os braseiros. O que vier com o fogo, derrube. E traga o Badalo que caiu ao pé da torre.'] },
   { npc: 'tomas', quest: 'P1', status: 'Completed', lines: ['Guarde o voto limpo. Há quem venda o nosso símbolo na cidade por duas moedas.'] },
   { npc: 'tomas', lines: ['A capela está aberta. O sino é que anda calado.'] },
-  { npc: 'daiki', quest: 'P2', status: 'ReadyToTurnIn', lines: ['Chega. Você parou o corte antes de eu pedir. Isso não se ensina.', 'A bokken fica comigo. Amanhã eu acendo a forja e falamos de aço.'] },
+  { npc: 'daiki', quest: 'P2', status: 'ReadyToTurnIn', lines: ['Pedraluz boa. E sangue branco na bokken... você voltou inteiro.', 'Fole devagar, três dobras, um fio. Aqui está a forja, e aqui a bigorna: não olhe o desenho gasto nela.', 'Curta, Média ou Longa? Escolha a lâmina. Ela vai dizer quem você é antes de você dizer.'] },
+  { npc: 'daiki', quest: 'P2', status: 'Active', step: 'orders', lines: ['Três Pedraluz, da galeria da mina. A trilha fica a leste, depois da clareira do cristal.', 'E se o branco aparecer, não corra atrás dele. Deixe que venha.'] },
+  { npc: 'daiki', quest: 'P2', status: 'Active', step: 'duel', lines: ['Chega. Você parou o corte antes de eu pedir. Isso não se ensina.', 'Aço precisa de Pedraluz. Traga três da mina; só a galeria, o resto não é para você ainda.', 'Há um lobo branco rondando lá. Leve a bokken. Se ela quebrar, eu me enganei sobre você.'] },
   { npc: 'daiki', quest: 'P2', status: 'Active', lines: ['...Já nos vimos? Não. Esqueça. Daiki. Tome a bokken: madeira primeiro.', 'Três lições. Leia o poste e esquive quando o golpe vier. Depois feche três cortes seguidos nos alvos.', 'Por último, eu. Ataque sem pressa: quem quer vencer depressa já perdeu o fio.'] },
   { npc: 'daiki', quest: 'P2', status: 'Completed', lines: ['A forja ainda está fria. Aço apressado quebra, e aluno também.'] },
   { npc: 'daiki', lines: ['O dōjō não recebe visita. Recebe aluno.'] },
@@ -79,10 +83,18 @@ export const TALKS: Talk[] = [
 ]
 
 /** A fala que vale agora para este morador. */
-export const talkOf = (npc: NpcId, state: { essence: EssenceId; quests: Record<QuestId, { status: QuestStatus }> }): Talk =>
-  TALKS.find((t) => t.npc === npc && (!t.quest || state.quests[t.quest].status === t.status) && (!t.essence || t.essence === state.essence))!
+export const talkOf = (npc: NpcId, state: { essence: EssenceId; quests: Record<QuestId, { status: QuestStatus; progress: Record<string, number> }> }): Talk =>
+  TALKS.find((t) => t.npc === npc && (!t.quest || state.quests[t.quest].status === t.status) && (!t.step || !!state.quests[t.quest!].progress[t.step]) && (!t.essence || t.essence === state.essence))!
 
 /** Dita no lugar da conversa quando o jogador chega com a encomenda completa; a chave é o objetivo. */
+/** Daiki forja a lâmina escolhida, passo a passo. */
+export const forging = (blade: BladeId): string[] => [
+  `${BLADES[blade].name}. ${BLADES[blade].title}. Segure o fole e não pergunte se já está pronto.`,
+  'Aquece até a cor do fim da tarde. Dobra. Bate. A Pedraluz entra no aço como se voltasse para casa.',
+  'Água. Ouça o chiado: se rachar, rachou agora. Não rachou.',
+  'Na base da bigorna, gasto de tanto golpe, há um brasão de cerejeira. Daiki cobre com o pé e te entrega a katana.',
+]
+
 /** Cena final do capítulo, uma legenda por vez. */
 export const ENDING = [
   'O mapa mostra cinco selos espalhados por Aetheryn. Valebruma cresceu ao lado do primeiro.',

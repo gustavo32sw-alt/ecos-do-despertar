@@ -1,4 +1,4 @@
-import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, VOWS, defaultLook, defaultName, raceOf, stylesFor, type Choice, type ClassId, type EssenceId, type VowId } from '../data/creation.ts'
+import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, VOWS, BLADES, defaultLook, defaultName, raceOf, stylesFor, type Choice, type ClassId, type EssenceId, type VowId, type BladeId } from '../data/creation.ts'
 import { ITEMS, type ItemId } from '../data/items.ts'
 import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Quest, type QuestId } from '../data/quests.ts'
 import { RECIPES, RINGS, RUNES, WEAPONS, type Recipe, type RecipeId, type RingId, type RuneId, type Weapon, type WeaponId } from '../data/recipes.ts'
@@ -20,6 +20,8 @@ export type GameState = Choice & {
   camp: Camp | null
   /** Só o Paladino faz voto. */
   vow: VowId | null
+  /** A lâmina que Daiki forjou para o Samurai. */
+  blade: BladeId | null
   level: number
   xp: number
   hp: number
@@ -39,6 +41,8 @@ export function vowEffect(state: GameState): { guard: number; heal: number; powe
 }
 /** O Samurai treina de madeira: da primeira conversa com Daiki até o fim do prólogo. */
 export const training = (state: GameState): boolean => state.class === 'samurai' && state.quests.P2.status !== 'Completed' && !!state.quests.P2.progress.meet
+/** Sem lâmina escolhida, vale a Média. */
+export const bladeOf = (state: GameState) => BLADES[(state.class === 'samurai' && state.blade) || 'media']
 export const xpToNext = (level: number) => 50 + level * 30
 
 export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
@@ -46,7 +50,7 @@ export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
   quests.Q01.status = 'Active'
   const { body = 'viajante', class: role = 'espadachim' } = choice
   for (const id of ALL_QUESTS) if ((QUESTS[id] as Quest).classes?.includes(role)) quests[id].status = 'Active'
-  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || defaultName(role, choice.gender ?? (body === 'viajante_f' ? 'f' : 'm')), body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, vow: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
+  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || defaultName(role, choice.gender ?? (body === 'viajante_f' ? 'f' : 'm')), body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, vow: null, blade: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
 }
 
 /** Soma experiência e devolve quantos níveis subiu. */
@@ -143,6 +147,7 @@ export function parseSave(text: string): GameState {
   const ring = (Object.keys(RINGS) as RingId[]).find((id) => id === data.ring)
   if (ring && canRing(state, ring)) state.ring = ring
   if (state.class === 'paladino') state.vow = (Object.keys(VOWS) as VowId[]).find((id) => id === data.vow) ?? null
+  if (state.class === 'samurai') state.blade = (Object.keys(BLADES) as BladeId[]).find((id) => id === data.blade) ?? null
   if (data.camp) {
     const { x, z, yaw } = record(data.camp)
     const camp = { x: number(x, NaN, -1e3), z: number(z, NaN, -1e3), yaw: number(yaw, 0, -1e3) }
@@ -169,6 +174,10 @@ export function parseSave(text: string): GameState {
   }
   // Save de antes da missão de classe: quem já passou da chegada não volta ao prólogo.
   for (const id of ALL_QUESTS) if (!(id in quests) && (QUESTS[id] as Quest).classes?.includes(state.class)) state.quests[id].status = state.quests.Q01.status === 'Completed' ? 'Completed' : 'Active'
+  if (state.class === 'samurai' && !('P2' in quests) && state.quests.P2.status === 'Completed') state.blade = 'media'
+  // Quem parou no duelo, antes de a mina existir no prólogo, segue para ela.
+  const p2 = state.quests.P2
+  if (p2.status === 'ReadyToTurnIn' && !p2.progress.alpha) p2.status = 'Active'
   if (Array.isArray(data.discovered)) state.discovered = data.discovered.filter((id): id is string => typeof id === 'string')
   const position = record(data.position)
   state.position = { x: number(position.x, START.x, -1e3, 1e3), z: number(position.z, START.z, -1e3, 1e3) }

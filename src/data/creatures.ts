@@ -45,6 +45,7 @@ export const CREATURES = {
   striker: { name: 'Poste de treino', scale: 1, prologue: 'dodge:striker', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },
   mark: { name: 'Alvo do dōjō', scale: 1, prologue: 'combo:mark', walk: 0, run: 0, style: 'melee', area: 0, ahead: 0, hp: 100, damage: 0, speed: 0, sight: 0, reach: 0, windup: 0, recover: 0, radius: 0.5, xp: 0, drops: [] },
   sensei: { name: 'Daiki Kuroda', scale: 1, tall: 2.1, prologue: 'kill:sensei', leash: 14, walk: 1.2, run: 4, style: 'melee', area: 1.4, ahead: 1.1, hp: 90, damage: 8, speed: 2.8, sight: 14, reach: 2, windup: 0.75, recover: 1.2, radius: 0.45, xp: 0, drops: [] },
+  leader: { name: 'Lobo Líder Branco', model: 'lobo_branco', texture: 'lobos.webp', scale: 1.2, prologue: 'kill:leader', leash: 20, walk: 1.4, run: 4.8, style: 'charge', area: 0, ahead: 0, hp: 115, damage: 12, speed: 4.6, sight: 14, reach: 7, windup: 0.95, recover: 1.5, radius: 0.75, xp: 40, drops: [] },
   dummy: { name: 'Boneco de treino', model: 'mob_bolota', texture: 'mobs.webp', scale: 1, walk: 0, run: 0, style: 'melee', area: 0, ahead: 0, hp: 40, damage: 0, speed: 0, sight: 0, reach: 0, windup: 0, recover: 0, radius: 0.5, xp: 0, drops: [] },
 } satisfies Record<string, Creature>
 export type CreatureId = keyof typeof CREATURES

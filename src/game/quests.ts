@@ -92,7 +92,8 @@ export function ways(state: GameState): { mine: boolean; deep: boolean; passage:
   const { progress } = state.quests.Q07
   const seal = state.quests.Q09.progress
   return {
-    mine: done('Q05'), deep: done('Q06'), passage: done('Q07') || !!(progress.root && progress.flame && progress.star),
+    // O prólogo do Samurai abre a entrada antes, e ela não volta a fechar.
+    mine: done('Q05') || !!state.quests.P2.progress.orders, deep: done('Q06'), passage: done('Q07') || !!(progress.root && progress.flame && progress.star),
     ruins: done('Q08'), arena: done('Q09') || !!(seal.glyphs && seal.socket), vault: done('Q09'),
     market: done('QO1') || !!state.quests.QO1.progress.ivy,
   }

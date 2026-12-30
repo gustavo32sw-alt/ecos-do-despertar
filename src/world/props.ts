@@ -31,10 +31,12 @@ export type Spot = {
 const near = (place: Point, east: number, north: number): Point => ({ x: place.x + east, z: place.z - north })
 
 /** Pontos que os marcadores de quest usam além de NPCs, lugares e objetos. */
-export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40), clapper: at(-28.5, 51), striker: at(60, 41), marks: at(72.7, 40), duel: at(66, 37) }
+export const TARGETS: Record<string, Point> = { woodpile: at(-57, -36), ruin_glyphs: RUINS.hall, sentinel: at(-40, 44), braziers: at(-31, 40), clapper: at(-28.5, 51), stones: at(266, 222), leader: at(272, 222), striker: at(60, 41), marks: at(72.7, 40), duel: at(66, 37) }
 
-export function buildProps(): { group: THREE.Group; spots: Spot[]; animate: (time: number) => void } {
+export function buildProps(): { group: THREE.Group; mineGroup: THREE.Group; spots: Spot[]; animate: (time: number) => void } {
   const group = new THREE.Group()
+  /** O que fica debaixo da terra: some junto com a mina. */
+  const mineGroup = new THREE.Group()
   const spots: Spot[] = []
   const put = (mesh: THREE.Object3D, { x, z }: Point, turn = 0, lift = 0): THREE.Vector3 => {
     mesh.position.set(x, height(x, z) + lift, z)
@@ -151,8 +153,24 @@ export function buildProps(): { group: THREE.Group; spots: Spot[]; animate: (tim
   spot('forge_fire', 'forge', 'Usar a forja', new THREE.Object3D(), { x: 43.7, z: 20.8 }, { only: (s) => ways(s).deep })
   spot('ruins_trail', 'inspect', 'Olhar a barreira', new THREE.Object3D(), at(8.2, 217.4), { text: 'Degraus antigos somem debaixo das pedras. Do outro lado, algo enorme respira muito devagar. Lyra está juntando gente para abrir a trilha.', only: (s) => !ways(s).ruins })
 
+  // Prólogo do Samurai: três pedras soltas na galeria, que não pedem picareta nem entram na forja.
+  const violet = glow(0xb48bff, 1.6)
+  ;([[260, 224], [270, 213], [263, 228]] as const).forEach(([e, n], i) => {
+    const stone = new THREE.Group()
+    for (const [x, h, lean] of [[0, 0.55, 0], [0.18, 0.34, -0.4], [-0.16, 0.3, 0.45]]) {
+      const shard = new THREE.Mesh(new THREE.CylinderGeometry(0, h * 0.24, h, 5).translate(0, h / 2, 0).toNonIndexed(), violet)
+      shard.position.x = x
+      shard.rotation.z = lean
+      stone.add(shard)
+    }
+    const place = at(e, n)
+    stone.position.set(place.x, height(place.x, place.z), place.z)
+    mineGroup.add(stone)
+    spots.push({ id: `stone_${i}`, kind: 'gather', label: 'Recolher a Pedraluz', mesh: stone, position: stone.position.clone(), gone: 0, only: (s) => wanted(s, 'pick:prologue_stone') && !s.quests.P2.progress[`got_${i}`] })
+  })
+
   return {
-    group, spots,
+    group, spots, mineGroup,
     animate(time) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 2.2)
       crystalMaterial.color.setRGB(0.1, 0.55, 1).multiplyScalar(1.2 + pulse * 0.7)

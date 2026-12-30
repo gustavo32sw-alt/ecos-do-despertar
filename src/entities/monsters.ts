@@ -162,6 +162,8 @@ export class Monster implements Target {
   private hitPlayer = false
   /** Criatura de prólogo fora de hora: não aparece, não ataca, não apanha. */
   private hidden = false
+  /** Morador que só chega em certo ponto da história. */
+  gate?: () => boolean
   private evadeWait = 0
   private pending = 0
   private skipped = 0
@@ -291,9 +293,9 @@ export class Monster implements Target {
   /** Esconde ou devolve uma criatura de prólogo. Diz se ela está fora de cena. */
   private offstage(present: (event: string) => boolean): boolean {
     const { prologue } = this.stats
-    if (!prologue) return false
+    if (!prologue && !this.gate) return false
     // Quem acabou de cair termina de cair, mesmo que a missão já não peça mais nenhum.
-    const off = !present(prologue) && !(this.mode === 'dead' && this.clock < 3.2)
+    const off = !(this.gate ? this.gate() : present(prologue!)) && !(this.mode === 'dead' && this.clock < 3.2)
     if (off && !this.hidden) {
       this.cancel()
       this.mode = 'idle'
@@ -506,8 +508,9 @@ export class Bestiary {
     }
   }
 
-  spawn(kind: CreatureId, home: Point, yaw?: number): void {
+  spawn(kind: CreatureId, home: Point, yaw?: number, gate?: () => boolean): void {
     const monster = new Monster(kind, home, this.hooks, yaw)
+    monster.gate = gate
     this.monsters.push(monster)
     this.group.add(monster.body.group)
   }

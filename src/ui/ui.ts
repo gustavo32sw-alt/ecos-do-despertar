@@ -8,7 +8,7 @@ import { ESSENCE_COOLDOWN, type Player } from '../entities/player.ts'
 import type { Monster } from '../entities/monsters.ts'
 import { BOSS, type Tharok } from '../entities/tharok.ts'
 import { current, side, tracked, ways } from '../game/quests.ts'
-import { ARMS, CLASSES, ESSENCES, EYES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, VOWS, defaultLook, defaultName, outfits, raceOf, stylesFor, weaponName, type Choice, type ClassId, type EssenceId, type VowId, type Gender, type RaceId } from '../data/creation.ts'
+import { ARMS, CLASSES, ESSENCES, EYES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, VOWS, BLADES, defaultLook, defaultName, outfits, raceOf, stylesFor, weaponName, type Choice, type ClassId, type EssenceId, type VowId, type BladeId, type Gender, type RaceId } from '../data/creation.ts'
 import { canCraft, canRing, canRune, count, had, maxHp, offered, owns, xpToNext, type GameState } from '../game/state.ts'
 import { MAP_SCALE } from '../world/ground.ts'
 import { BOUNDS, MARKET, MARKET_MOUTH, MINE_BOUNDS, PLACES, areaAt, inHaven, inMine, type Point } from '../world/layout.ts'
@@ -1038,7 +1038,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       show(0)
     },
 
-    menu(state: GameState, player: Player, targets: Point[], on: { close: () => void; settings: () => void; title: () => void; camp: () => void }, tab = menuTab) {
+    menu(state: GameState, player: Player, targets: Point[], on: { close: () => void; settings: () => void; title: () => void; camp: () => void; forged: () => void }, tab = menuTab) {
       menuTab = tab
       const page = h('section', 'page')
       const rail = h(
@@ -1066,7 +1066,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       )
       screen.className = `screen menu ${tab}`
       screen.replaceChildren(rail, nav, page)
-      PAGES[tab](page, state, player, targets, on.settings, on.camp)
+      PAGES[tab](page, state, player, targets, on.settings, on.camp, on.forged)
       nav.querySelector<HTMLButtonElement>('[aria-current=true]')!.focus()
     },
   }
@@ -1082,7 +1082,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
     )
   }
 
-  const PAGES: Record<MenuTab, (page: HTMLElement, state: GameState, player: Player, targets: Point[], changed: () => void, camp: () => void) => void> = {
+  const PAGES: Record<MenuTab, (page: HTMLElement, state: GameState, player: Player, targets: Point[], changed: () => void, camp: () => void, forged?: () => void) => void> = {
     personagem(page, state, player) {
       const redraw = (focus: string) => {
         page.replaceChildren()
@@ -1382,7 +1382,21 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       )
     },
 
-    habilidades(page, state, _player) {
+    habilidades(page, state, _player, _targets, _changed, _camp, forged) {
+      const blades = () => {
+        if (state.blade) return [h('h3', 'sec', `Lâmina · ${BLADES[state.blade].name} (${BLADES[state.blade].title})`), h('p', 'hint', BLADES[state.blade].text)]
+        if (state.quests.P2.status !== 'Completed') return [h('h3', 'sec', 'Lâmina'), h('p', 'hint', 'Forjada ao fim do prólogo, no dōjō do Daiki.')]
+        const group = h('div', 'choices three')
+        for (const id of Object.keys(BLADES) as BladeId[]) {
+          const b = button(`${BLADES[id].name} · ${BLADES[id].title}`, () => {
+            state.blade = id
+            forged?.()
+          })
+          b.dataset.blade = id
+          group.append(b)
+        }
+        return [h('h3', 'sec', 'Escolha a sua lâmina'), group, ...Object.values(BLADES).map((b) => h('p', 'hint', `${b.name}: ${b.text}`)), h('p', 'hint', 'A escolha não pode ser desfeita.')]
+      }
       const skill = (name: string, tag: string, key: string, art: ArtId, text: string) =>
         h(
           'article',
@@ -1425,6 +1439,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           h('h3', 'sec', `${CLASSES[state.class].skill} · sempre ativa`),
           h('p', 'hint', CLASSES[state.class].effect),
           ...(state.class === 'paladino' ? vows() : []),
+          ...(state.class === 'samurai' ? blades() : []),
           h('h3', 'sec', `Origem · ${CLASSES[state.class].name}`),
           h('p', 'hint', CLASSES[state.class].origin),
           h('p', 'hint', 'Árvores de classe, Essência e profissão expandem após o Capítulo I.'),

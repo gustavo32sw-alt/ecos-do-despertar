@@ -155,9 +155,12 @@ export const QUESTS = {
       { id: 'breath', text: 'Respiração e Leitura: esquivar os golpes do poste', event: 'dodge:striker', count: 3, target: 'striker' },
       { id: 'cadence', text: 'Cadência: fechar a sequência de 3 cortes nos alvos', event: 'combo:mark', count: 3, target: 'marks' },
       { id: 'duel', text: 'Duelo curto: vencer Daiki', event: 'kill:sensei', count: 1, target: 'duel' },
+      { id: 'orders', text: 'Ouvir o que Daiki pede', event: 'talk:daiki', count: 1, target: 'daiki' },
+      { id: 'stones', text: 'Juntar Pedraluz na galeria da mina', event: 'pick:prologue_stone', count: 3, target: 'stones' },
+      { id: 'alpha', text: 'Vencer o Lobo Líder Branco', event: 'kill:leader', count: 1, target: 'leader' },
     ], turnIn: 'daiki' }],
     reward: { gold: 30, xp: 80 },
-    done: 'Lições concluídas',
+    done: 'Daiki acende a forja',
   },
   QO1: {
     title: 'Rumores da noite',
