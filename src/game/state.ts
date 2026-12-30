@@ -1,4 +1,4 @@
-import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, defaultLook, raceOf, stylesFor, type Choice, type ClassId, type EssenceId } from '../data/creation.ts'
+import { BODIES, CLASSES, ESSENCES, EYES, HAIRS, SIZE, SKINS, VOWS, defaultLook, defaultName, raceOf, stylesFor, type Choice, type ClassId, type EssenceId, type VowId } from '../data/creation.ts'
 import { ITEMS, type ItemId } from '../data/items.ts'
 import { ALL_QUESTS, QUESTS, QUEST_ORDER, type Quest, type QuestId } from '../data/quests.ts'
 import { RECIPES, RINGS, RUNES, WEAPONS, type Recipe, type RecipeId, type RingId, type RuneId, type Weapon, type WeaponId } from '../data/recipes.ts'
@@ -18,6 +18,8 @@ export type GameState = Choice & {
   ring: RingId | null
   /** Acampamento montado; enquanto existe, o kit não está na mochila. */
   camp: Camp | null
+  /** Só o Paladino faz voto. */
+  vow: VowId | null
   level: number
   xp: number
   hp: number
@@ -30,6 +32,11 @@ export type GameState = Choice & {
 
 export const START = { x: 0, z: 88 }
 export const maxHp = (state: Pick<GameState, 'level' | 'class'>) => Math.round((100 + (state.level - 1) * 12) * CLASSES[state.class].hp)
+/** O que o voto muda agora: gasto da defesa, cura ao aparar e força do golpe. */
+export function vowEffect(state: GameState): { guard: number; heal: number; power: number } {
+  const vow = state.class === 'paladino' ? state.vow : null
+  return { guard: vow === 'muralha' ? 0.7 : 1, heal: vow === 'vigilia' ? 0.06 : 0, power: vow === 'fardo' && state.hp < maxHp(state) * 0.4 ? 1.25 : 1 }
+}
 export const xpToNext = (level: number) => 50 + level * 30
 
 export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
@@ -37,7 +44,7 @@ export function newGame(name: string, choice: Partial<Choice> = {}): GameState {
   quests.Q01.status = 'Active'
   const { body = 'viajante', class: role = 'espadachim' } = choice
   for (const id of ALL_QUESTS) if ((QUESTS[id] as Quest).classes?.includes(role)) quests[id].status = 'Active'
-  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || 'Viajante', body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
+  return { version: SAVE_VERSION, name: name.trim().slice(0, 18) || defaultName(role, choice.gender ?? (body === 'viajante_f' ? 'f' : 'm')), body, gender: body === 'viajante_f' ? 'f' : 'm', class: role, essence: 'flame', look: defaultLook(body), ...choice, weapon: 'travel', rune: null, ring: null, camp: null, vow: null, level: 1, xp: 0, hp: maxHp({ level: 1, class: role }), gold: 0, items: {}, quests, discovered: [], position: { ...START } }
 }
 
 /** Soma experiência e devolve quantos níveis subiu. */
@@ -133,6 +140,7 @@ export function parseSave(text: string): GameState {
   if (rune && canRune(state, rune)) state.rune = rune
   const ring = (Object.keys(RINGS) as RingId[]).find((id) => id === data.ring)
   if (ring && canRing(state, ring)) state.ring = ring
+  if (state.class === 'paladino') state.vow = (Object.keys(VOWS) as VowId[]).find((id) => id === data.vow) ?? null
   if (data.camp) {
     const { x, z, yaw } = record(data.camp)
     const camp = { x: number(x, NaN, -1e3), z: number(z, NaN, -1e3), yaw: number(yaw, 0, -1e3) }

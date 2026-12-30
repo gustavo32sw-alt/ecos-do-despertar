@@ -41,8 +41,18 @@ export const ARMS: Record<Arm, { light: [name: string, tag: string, text: string
   },
 }
 
+/** Votos do Paladino: a passiva que ele escolhe. */
+export const VOWS = {
+  muralha: { name: 'Muralha', text: 'Defender gasta 30% menos Vigor.' },
+  vigilia: { name: 'Vigília', text: 'Aparar recupera 6% da vida.' },
+  fardo: { name: 'Fardo', text: 'Com menos de 40% da vida, bate 25% mais forte.' },
+}
+export type VowId = keyof typeof VOWS
+/** Nome de quem não escreve um. */
+export const defaultName = (role: ClassId, gender: Gender): string => (role === 'paladino' ? (gender === 'f' ? 'Lívia' : 'Cassian') : 'Viajante')
+
 /** Multiplicadores sobre o Espadachim, que é a medida do jogo. `focus`: ritmo da Essência; `answer`: força do golpe após esquivar ou aparar; `origin`: de onde vem a classe na história. */
-export type Class = { arm: Arm; focus?: number; answer?: number; name: string; origin: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number }
+export type Class = { arm: Arm; focus?: number; answer?: number; name: string; origin: string; text: string; skill: string; effect: string; hp: number; pace: number; move: number; light: number; heavy: number; guard: number; parry: number; shield?: boolean }
 export const CLASSES = {
   espadachim: {
     arm: 'blade', name: 'Espadachim', origin: 'A esgrima das estradas. Nasceu com as escoltas de caravana, que precisavam vencer antes de o assaltante sacar.',
@@ -53,8 +63,14 @@ export const CLASSES = {
   guardiao: {
     arm: 'blade', name: 'Guardião', origin: 'A tradição das vilas sem muralha. Quando o perigo vinha, alguém com escudo virava o portão.',
     text: 'Defesa. Leva escudo.',
-    skill: 'Muralha', effect: '+25% de vida, defender gasta metade do Vigor e aparar é mais fácil. Bate 10% mais fraco.',
+    shield: true, skill: 'Muralha', effect: '+25% de vida, defender gasta metade do Vigor e aparar é mais fácil. Bate 10% mais fraco.',
     hp: 1.25, pace: 0.92, move: 0.95, light: 0.9, heavy: 0.9, guard: 0.5, parry: 1.4,
+  },
+  paladino: {
+    arm: 'blade', shield: true, name: 'Paladino', origin: 'Herdeiro da antiga Ordem da Vigília do Alvorecer, quase extinta no Castelo do Rei Caído.',
+    text: 'Fé e proteção. Leva escudo.',
+    skill: 'Juramento', effect: '+15% de vida e defesa mais barata. Escolhe um voto: Muralha, Vigília ou Fardo.',
+    hp: 1.15, pace: 0.93, move: 0.96, light: 0.95, heavy: 1.05, guard: 0.8, parry: 1.1,
   },
   vanguarda: {
     arm: 'blade', name: 'Vanguarda', origin: 'Veio das minas. Quem passava o dia quebrando rocha descobriu que o mesmo golpe servia fora dali.',

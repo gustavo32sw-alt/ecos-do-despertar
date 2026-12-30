@@ -7,7 +7,7 @@ import { glow } from '../engine/sculpt.ts'
 import type { Effects } from '../combat/effects.ts'
 import { CLASSES, ESSENCES, type Arm, type Class } from '../data/creation.ts'
 import { WEAPONS } from '../data/recipes.ts'
-import { maxHp, type GameState } from '../game/state.ts'
+import { maxHp, type GameState, vowEffect } from '../game/state.ts'
 import { blocked, resolve } from '../world/colliders.ts'
 import { edgeDistance, height, smoothstep, type Point } from '../world/layout.ts'
 import { pickaxe } from '../world/mine.ts'
@@ -72,7 +72,7 @@ const MINING = { time: 1.15, hits: [0.42, 0.92], keys: [0, 0.5].flatMap((t): [nu
   [t + 0.22, { ...STANCE, chest: [-0.2, -0.3, 0], armR: [-2.6, 0, -0.1], foreR: [-1, 0, 0], hand: [0.3, 0, 0], armL: [-2.2, 0, -0.1], foreL: [-1.1, 0, 0] }],
   [t + 0.42, { ...STANCE, chest: [0.5, 0.1, 0], armR: [-1, 0, 0.1], foreR: [-0.1, 0, 0], hand: [1.1, 0, 0], armL: [-0.9, 0, -0.2], foreL: [-0.4, 0, 0], y: -0.16 }],
 ]) }
-/** Com o escudo do Guardião: o antebraço sobe e gira para pôr o escudo na frente do peito. */
+/** Com escudo: o antebraço sobe e gira para pôr o escudo na frente do peito. */
 const SHIELD_GUARD: Pose = { ...GUARD, armL: [-0.6, -0.25, 0], foreL: [-2.15, 1.5, 0] }
 const CAST: Pose = { ...STANCE, chest: [-0.12, 0.35, 0], armR: [-0.4, 0, -0.5], foreR: [-1.2, 0, 0], hand: [-0.6, 0, 0], armL: [-1.7, 0, 0.1], foreL: [-0.7, 0, 0], head: [-0.05, -0.2, 0] }
 const FLINCH: Pose = { ...STANCE, chest: [-0.35, 0.3, 0], head: [0.3, 0, 0], armR: [0.3, 0, -0.7], foreR: [-0.7, 0, 0], armL: [0.2, 0, 0.7], foreL: [-0.8, 0, 0] }
@@ -280,7 +280,7 @@ export class Player {
         const sprint = input.held('sprint') && this.stamina > 1 && !this.guarding
         targetSpeed = (this.guarding ? 1.9 : this.walking ? 1.9 : sprint ? 7.6 : 4.9) * role.move * (this.mired > 0 ? 0.45 : 1)
       }
-      if (this.guarding) pose = state.class === 'guardiao' ? SHIELD_GUARD : GUARD
+      if (this.guarding) pose = role.shield ? SHIELD_GUARD : GUARD
     } else if (this.mode === 'attack' || this.mode === 'heavy') {
       const heavy = this.mode === 'heavy'
       const move = heavy ? kit.heavy : kit.combo[this.combo]
@@ -428,7 +428,7 @@ export class Player {
       this.effects.slash(at, this.yaw, { tilt: move.tilt, reverse: move.reverse, color, reach: 1.85 })
       sound.swing()
     }
-    const power = (1 + (this.state.level - 1) * 0.08) * WEAPONS[this.state.weapon].power
+    const power = (1 + (this.state.level - 1) * 0.08) * WEAPONS[this.state.weapon].power * vowEffect(this.state).power
     const damage = answer * ((heavy ? 32 * role.heavy : move.damage * role.light) + (flame ? 18 : 0)) * power * (0.92 + Math.random() * 0.16)
     const strike: Strike = { damage: Math.round(damage), reach: heavy ? 2.6 : 2.15, arc: heavy ? 1 : move.arc, heavy, flame, root: heavy && this.state.rune === 'root' }
     if (kit.shot) this.shoot(strike, kit.shot)
@@ -519,7 +519,9 @@ export class Player {
     if (this.guarding && facing) {
       const { role } = this
       const parried = this.guardFor < 0.22 * role.parry
-      if (!parried) this.stamina = Math.max(0, this.stamina - damage * 1.6 * role.guard)
+      const vow = vowEffect(this.state)
+      if (!parried) this.stamina = Math.max(0, this.stamina - damage * 1.6 * role.guard * vow.guard)
+      else if (vow.heal) this.state.hp = Math.min(maxHp(this.state), this.state.hp + maxHp(this.state) * vow.heal)
       this.tired = 0.8
       this.effects.burst(spark, parried ? 0xfff0a0 : 0xbfe6ff, parried ? 18 : 9, { bright: 2 })
       this.camera.kick(0.3)

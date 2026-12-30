@@ -8,7 +8,7 @@ import { ESSENCE_COOLDOWN, type Player } from '../entities/player.ts'
 import type { Monster } from '../entities/monsters.ts'
 import { BOSS, type Tharok } from '../entities/tharok.ts'
 import { current, side, tracked, ways } from '../game/quests.ts'
-import { ARMS, CLASSES, ESSENCES, EYES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, defaultLook, outfits, raceOf, stylesFor, weaponName, type Choice, type ClassId, type EssenceId, type Gender, type RaceId } from '../data/creation.ts'
+import { ARMS, CLASSES, ESSENCES, EYES, HAIRS, OUTFITS, RACES, SIZE, SKINS, STYLES, VOWS, defaultLook, defaultName, outfits, raceOf, stylesFor, weaponName, type Choice, type ClassId, type EssenceId, type VowId, type Gender, type RaceId } from '../data/creation.ts'
 import { canCraft, canRing, canRune, count, had, maxHp, offered, owns, xpToNext, type GameState } from '../game/state.ts'
 import { MAP_SCALE } from '../world/ground.ts'
 import { BOUNDS, MARKET, MARKET_MOUTH, MINE_BOUNDS, PLACES, areaAt, inHaven, inMine, type Point } from '../world/layout.ts'
@@ -709,7 +709,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           fields: () => {
             const input = h('input')
             input.maxLength = 18
-            input.placeholder = 'Viajante'
+            input.placeholder = defaultName(choice.class, choice.gender)
             input.id = 'name'
             input.value = name
             input.oninput = () => (name = input.value)
@@ -737,7 +737,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
               if (id === 'samurai' && choice.body === 'viajante') choice.body = 'samurai'
             }, (id) => `${CLASSES[id].text} ${CLASSES[id].skill}: ${CLASSES[id].effect}`, 'choices three'),
             pick<EssenceId>('Skill de Essência', (Object.keys(ESSENCES) as EssenceId[]).map((id) => [id, [artCanvas(ESSENCES[id].art, 34), h('span', '', ESSENCES[id].skill)]]), choice.essence, (id) => (choice.essence = id), (id) => `Essência: ${ESSENCES[id].name}. ${ESSENCES[id].text}`, 'choices three arts'),
-            h('p', 'hint', 'Curandeiro e Necromante ainda não estão prontos.'),
+            h('p', 'hint', 'Paladino sem nome vira Cassian ou Lívia. Curandeiro e Necromante ainda não estão prontos.'),
           ],
         },
         {
@@ -1380,7 +1380,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       )
     },
 
-    habilidades(page, state) {
+    habilidades(page, state, _player) {
       const skill = (name: string, tag: string, key: string, art: ArtId, text: string) =>
         h(
           'article',
@@ -1394,6 +1394,22 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           ),
         )
       const { light, heavy } = ARMS[CLASSES[state.class].arm]
+      // Provisório: quando o prólogo existir, o voto passa a ser feito no fim dele.
+      const vows = () => {
+        const group = h('div', 'choices three')
+        for (const id of Object.keys(VOWS) as VowId[]) {
+          const b = button(VOWS[id].name, () => {
+            state.vow = id
+            page.replaceChildren()
+            PAGES.habilidades(page, state, _player, [], () => {}, () => {})
+            page.querySelector<HTMLButtonElement>(`[data-vow=${id}]`)?.focus()
+          })
+          b.dataset.vow = id
+          b.setAttribute('aria-pressed', String(state.vow === id))
+          group.append(b)
+        }
+        return [h('h3', 'sec', 'Voto'), group, h('p', 'hint', state.vow ? VOWS[state.vow].text : 'Nenhum voto feito ainda.')]
+      }
       page.append(
         h('div', 'page-head', h('div', '', h('h2', '', 'Habilidades'), h('p', 'sub', `${CLASSES[state.class].name} · Essência: ${ESSENCES[state.essence].name}`))),
         h(
@@ -1406,6 +1422,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           skill(ESSENCES[state.essence].skill, `${WEAPONS[state.weapon].essence} ESS`, keyName('essence'), ESSENCES[state.essence].art, ESSENCES[state.essence].text),
           h('h3', 'sec', `${CLASSES[state.class].skill} · sempre ativa`),
           h('p', 'hint', CLASSES[state.class].effect),
+          ...(state.class === 'paladino' ? vows() : []),
           h('h3', 'sec', `Origem · ${CLASSES[state.class].name}`),
           h('p', 'hint', CLASSES[state.class].origin),
           h('p', 'hint', 'Árvores de classe, Essência e profissão expandem após o Capítulo I.'),

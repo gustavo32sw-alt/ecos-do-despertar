@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CLASSES, EYES, HAIRS, OWN_HAIR, SKINS, type Arm, type BodyId, type Choice } from '../data/creation.ts'
+import { CLASSES, EYES, HAIRS, OWN_HAIR, SKINS, type Arm, type BodyId, type Choice, type Class } from '../data/creation.ts'
 import { dyed, instantiate, skin, type CharacterName, type ModelName } from '../engine/assets.ts'
 import { Sculpt, toon, tube, v } from '../engine/sculpt.ts'
 import type { WeaponId } from '../data/recipes.ts'
@@ -135,11 +135,12 @@ export class Hero {
       this.group.add(hair)
       this.bones.get('Head')!.attach(hair)
     }
-    if (who.class === 'guardiao') {
+    if ((CLASSES[who.class] as Class).shield) {
+      const holy = who.class === 'paladino'
       // Redondo, preso por fora do antebraço: o eixo do cilindro é a frente do escudo.
       const shield = new Sculpt(false)
-        .add(new THREE.CylinderGeometry(0.27, 0.27, 0.035, 20), 0x7d4c2e, { rot: [0, 0, Math.PI / 2] })
-        .add(new THREE.TorusGeometry(0.27, 0.022, 6, 24), 0xb9c2cc, { rot: [0, Math.PI / 2, 0] })
+        .add(new THREE.CylinderGeometry(0.27, 0.27, 0.035, 20), holy ? 0xe9e6de : 0x7d4c2e, { rot: [0, 0, Math.PI / 2] })
+        .add(new THREE.TorusGeometry(0.27, 0.022, 6, 24), holy ? 0xe3b64e : 0xb9c2cc, { rot: [0, Math.PI / 2, 0] })
         .add(new THREE.SphereGeometry(0.075, 12, 8), 0xdcae4c, { at: [0.025, 0, 0], scale: [0.6, 1, 1] })
         .mesh()
       const upright = this.align.get('LeftLowerArm')!.clone().invert()
