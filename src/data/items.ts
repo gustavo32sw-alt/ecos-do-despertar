@@ -25,6 +25,7 @@ export const ITEMS = {
   wolf_pelt: { name: 'Pele de Lobo', icon: 'wolf_pelt', kind: 'Material', text: 'Pele grossa da matilha que ronda o acampamento.' },
   white_pelt: { name: 'Pele do Lobo Branco', icon: 'white_pelt', kind: 'Troféu', text: 'Branca demais para esta floresta. Fria mesmo ao sol.' },
   pulse_crystal: { name: 'Cristal Pulsante', icon: 'pulse_crystal', kind: 'História', text: 'Responde quando você se aproxima. Eldric precisa ver isto.' },
+  silver_clapper: { name: 'Badalo de Prata', icon: 'silver_clapper', kind: 'História', text: 'O badalo do sino da capela. Padre Tomás espera por ele.' },
   pickaxe: { name: 'Picareta de Bento', icon: 'pickaxe', kind: 'Ferramenta', text: 'Cabo gasto, ponta boa. Permite extrair ferro e Pedraluz.' },
   miner_lamp: { name: 'Lampião do Minerador', icon: 'miner_lamp', kind: 'História', text: 'Ainda tem óleo. Bento vai querer isto de volta.' },
   miner_hammer: { name: 'Marreta do Minerador', icon: 'miner_hammer', kind: 'História', text: 'Pesada o bastante para discutir com um desabamento.' },

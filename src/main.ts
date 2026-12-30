@@ -1,3 +1,4 @@
+import { buildChapel, YARD } from './world/chapel.ts'
 import './ui/style.css'
 import * as THREE from 'three'
 import { Effects } from './combat/effects.ts'
@@ -5,7 +6,7 @@ import { CREATURES, type CreatureId } from './data/creatures.ts'
 import { ENDING, NPCS, THANKS, talkOf, type NpcId } from './data/dialogue.ts'
 import { ITEMS } from './data/items.ts'
 import { RECIPES, type Recipe, type RecipeId } from './data/recipes.ts'
-import { loadAssets } from './engine/assets.ts'
+import { loadAssets, type CharacterName } from './engine/assets.ts'
 import { applyVolume, setCave, sound, startAudio } from './engine/audio.ts'
 import { OrbitCamera } from './engine/camera.ts'
 import { createInput } from './engine/input.ts'
@@ -18,10 +19,10 @@ import { Bestiary } from './entities/monsters.ts'
 import { Player } from './entities/player.ts'
 import { locomotion } from './entities/poses.ts'
 import { Tharok } from './entities/tharok.ts'
-import { current, deliver, delivery, emit, side, tracked, ways, type QuestNews } from './game/quests.ts'
-import type { Choice } from './data/creation.ts'
+import { current, deliver, delivery, emit, side, tracked, ways, type QuestNews, wanted } from './game/quests.ts'
+import { ESSENCES, type Choice } from './data/creation.ts'
 import { START, addItem, count, craft, gainXp, load, maxHp, newGame, packCamp, pitchCamp, save, type GameState } from './game/state.ts'
-import { createUi } from './ui/ui.ts'
+import { createUi, type MenuTab } from './ui/ui.ts'
 import { buildCamp } from './world/camp.ts'
 import { addCircle } from './world/colliders.ts'
 import { buildGrass, buildSky, buildTerrain, cullByDistance, paintGround, uPlayer } from './world/ground.ts'
@@ -40,13 +41,15 @@ const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const groundMap = paintGround()
 const ui = createUi(document.querySelector<HTMLElement>('#ui')!, groundMap, paintMine())
 
-const PEOPLE: Record<NpcId, { place: Point; yaw: number; prop?: 'hammer' | 'staff' | 'bow' }> = {
+/** `model` e `tint`: corpo emprestado e tingido, até o morador ter o dele. */
+const PEOPLE: Record<NpcId, { place: Point; yaw: number; prop?: 'hammer' | 'staff' | 'bow'; model?: CharacterName; tint?: number }> = {
   mira: { place: { x: -31.5, z: 16.2 }, yaw: Math.PI },
   borin: { place: { x: 39.4, z: 20.6 }, yaw: Math.PI, prop: 'hammer' },
   lyra: { place: { x: 27.5, z: -30.5 }, yaw: 0, prop: 'bow' },
   eldric: { place: { x: -59, z: -41.5 }, yaw: 0, prop: 'staff' },
   bento: { place: at(296.5, 240.4), yaw: -0.8, prop: 'hammer' },
   varek: VAREK,
+  tomas: { place: YARD.tomas, yaw: 0, model: 'eldric', tint: 0xb9a184, prop: 'staff' },
 }
 const HERDS: [CreatureId, number, number][] = [
   ['dummy', 67, 15], ['dummy', 71, 20], ['dummy', 75, 15],
@@ -91,9 +94,10 @@ function run(): void {
   const camp = buildCamp()
   const market = buildMarket()
   const water = buildWater()
+  const chapel = buildChapel()
   const pond = buildWater(POND, POND.r)
   mine.inside.add(market.minePaper)
-  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, water.group, pond.group)
+  surface.add(buildSky(), buildTerrain(groundMap), village, mine.outside, ruins.group, camp.group, market.group, chapel.group, water.group, pond.group)
   scene.add(surface, mine.inside)
   const reserved = (x: number, z: number, margin: number) => occupied(x, z, margin) || water.contains(x, z, margin)
   const nature = buildNature(reserved)
@@ -102,8 +106,8 @@ function run(): void {
   surface.add(grass)
   const props = buildProps()
   surface.add(props.group)
-  const spots = [...props.spots, ...mine.spots, ...ruins.spots, ...camp.spots, ...market.spots]
-  const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, props.group, water.group, pond.group])
+  const spots = [...props.spots, ...mine.spots, ...ruins.spots, ...camp.spots, ...market.spots, ...chapel.spots]
+  const pieces = new PieceCuller([village, mine.outside, ruins.group, camp.group, market.group, chapel.group, props.group, water.group, pond.group])
   const effects = new Effects()
   scene.add(effects.group)
 
@@ -111,8 +115,14 @@ function run(): void {
   const orbit = new OrbitCamera(stage.camera)
   const view = new ViewCuller()
   const people = (Object.keys(PEOPLE) as NpcId[]).map((id) => {
-    const { place, yaw, prop } = PEOPLE[id]
-    const hero = new Hero(id, prop)
+    const { place, yaw, prop, model = id as CharacterName, tint } = PEOPLE[id]
+    const hero = new Hero(model, prop)
+    if (tint) hero.group.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || (node.material as THREE.Material).side === THREE.BackSide) return
+      const material = (node.material as THREE.MeshToonMaterial).clone()
+      material.color.multiply(new THREE.Color(tint))
+      node.material = material
+    })
     hero.group.position.set(place.x, height(place.x, place.z), place.z)
     hero.group.rotation.y = yaw
     scene.add(hero.group)
@@ -195,6 +205,13 @@ function run(): void {
         sound.quest()
         if (n.levels) setTimeout(() => levelUp(n.levels), 3700)
         if (n.quest === 'Q10') setTimeout(ending, 2600)
+        // A Essência desperta e o voto é feito na página de Habilidades.
+        if (n.quest === 'P1') {
+          chapel.sync(state)
+          effects.ring(player.position, 3.2, ESSENCES[state.essence].color)
+          effects.burst(player.position.clone().setY(player.position.y + 1.2), ESSENCES[state.essence].color, 40, { speed: 3, gravity: -1.5, bright: 2 })
+          if (!state.vow) setTimeout(() => mode === 'play' && openMenu('habilidades'), 2600)
+        }
       }
     }
     if (!news.length) return
@@ -230,7 +247,7 @@ function run(): void {
     const main = current(state)
     return [...(main ? [main] : []), ...side(state)].flatMap((id) => tracked(state, id)).filter((t) => !t.done && !t.later).flatMap(({ target }) => people.find((p) => p.id === target)?.position ?? spots.find((s) => s.id === target)?.position ?? TARGETS[target] ?? PLACES[target as PlaceId] ?? []).map(route)
   }
-  const openMenu = () => {
+  const openMenu = (tab?: MenuTab) => {
     setMode('menu')
     sound.menu()
     const on = {
@@ -239,7 +256,7 @@ function run(): void {
       camp: () => { resume(); placing = true },
       settings: () => { storeSettings(); applyVolume(); ui.applySettings(); stage.setQuality(settings.quality) },
     }
-    ui.menu(state, player, targets(), on)
+    ui.menu(state, player, targets(), on, tab)
   }
 
   const openTrade = (shop?: Recipe['shop']) => {
@@ -301,6 +318,7 @@ function run(): void {
     ruins.open(state)
     market.open(state)
     camp.settle(state)
+    chapel.sync(state)
     boss.settle(!!state.quests.Q09.progress.tharok)
     clearPreview()
     ui.hero(state)
@@ -310,6 +328,11 @@ function run(): void {
       effects,
       damaged: (point, amount, strong) => ui.float(String(Math.round(amount)), point, strong ? 'strong' : ''),
       note: (point, text) => ui.float(text, point, 'good'),
+      defended(monster) {
+        if (monster.kind !== 'sentinel') return
+        notify(emit(state, 'block:sentinel'))
+        store()
+      },
       killed(monster, drops) {
         for (const item of drops) {
           addItem(state, item)
@@ -320,10 +343,12 @@ function run(): void {
         if (xp) ui.float(`+${xp} exp`, monster.position.clone().setY(monster.position.y + 1.7), 'good')
         levelUp(gainXp(state, xp))
         notify(emit(state, `kill:${monster.kind}`))
-        if (monster.kind !== 'dummy') notify(emit(state, 'kill:wild'))
+        if (monster.kind !== 'dummy' && !monster.stats.prologue) notify(emit(state, 'kill:wild'))
         store()
       },
     })
+    beasts.spawn('sentinel', YARD.sentinel, 0.9)
+    for (const place of YARD.specters) beasts.spawn('specter', place)
     for (const [kind, east, north] of HERDS) beasts.spawn(kind, at(east, north), kind === 'dummy' ? 0 : undefined)
     scene.add(beasts.group)
     player.onStrike = (strike) => {
@@ -403,6 +428,13 @@ function run(): void {
         sound.pick()
         return store()
       }
+      if (spot.id.startsWith('brazier_')) {
+        state.quests.P1.progress[`lit_${spot.id.slice(8)}`] = 1
+        chapel.sync(state)
+        sound.pick()
+        notify(emit(state, 'light:brazier'))
+        return store()
+      }
       if (spot.kind === 'use') {
         const { text, good, event } = ruins.use(spot.id, state)
         ui.toast(text, good ? 'good' : 'bad')
@@ -466,7 +498,7 @@ function run(): void {
       if (input.pressed('interact')) interact()
       if (mode === 'play') {
         player.update(beat, clock, input, [...beasts.monsters, ...boss.targets])
-        beasts.update(beat, player)
+        beasts.update(beat, player, (event) => wanted(state, event))
         boss.update(beat, player, ways(state).arena && !ways(state).vault)
         effects.update(beat)
         orbit.wide = boss.engaged
@@ -538,6 +570,7 @@ function run(): void {
       ruins.animate(clock)
       camp.animate(clock)
       market.animate(clock)
+      chapel.animate(clock)
       updateNature(nature, stage.camera.position, view)
       cullByDistance(grass, stage.camera.position, 62, view)
       pieces.update(stage.camera, stage.lines)

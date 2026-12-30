@@ -64,8 +64,37 @@ function dummy(): Body {
   return {
     group,
     animate({ mode, clock }) {
+      // O boneco da capela gira os braços para bater.
+      tilt.rotation.y = mode === 'windup' ? -1.3 * Math.min(1, clock * 1.6) : mode === 'strike' ? 1.6 : 0
       tilt.rotation.x = mode === 'dead' ? -1.4 * Math.min(1, clock * 4) : mode === 'stagger' ? -Math.sin(clock * 22) * 0.28 * Math.max(0, 1 - clock * 2.6) : 0
     },
+  }
+}
+
+/** Corpo provisório do Espectro de Cinza: um manto sem pés, com duas brasas no lugar dos olhos. */
+function specter(): Body {
+  const s = new Sculpt()
+  s.add(tube([v(0, 0.25, -0.12), v(0, 0.75, 0), v(0, 1.3, 0.03), v(0, 1.55, 0.02)], [[0.05, 0.05], [0.34, 0.26], [0.27, 0.2], [0.1, 0.09]], 10), 0x6d6a72)
+  s.add(new THREE.IcosahedronGeometry(0.23, 1), 0x57545e, { at: [0, 1.72, 0.02], scale: [1, 1.1, 1] })
+  for (const side of [-1, 1]) s.add(tube([v(side * 0.24, 1.35, 0), v(side * 0.46, 1.1, 0.18), v(side * 0.42, 0.92, 0.42)], [0.09, 0.06, 0.02], 7), 0x85818b)
+  const eyes = new THREE.Group()
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), glow(0xff7a3a, 2.2))
+    eye.position.set(side * 0.08, 1.75, 0.22)
+    eyes.add(eye)
+  }
+  const cloak = new THREE.Group().add(s.mesh(), eyes)
+  const group = new THREE.Group().add(cloak)
+  let time = Math.random() * 6
+  return {
+    group,
+    animate({ mode, clock, dt }) {
+      time += dt
+      cloak.position.y = 0.12 + Math.sin(time * 2.4) * 0.07
+      cloak.rotation.x = mode === 'windup' ? -0.35 * Math.min(1, clock * 2) : mode === 'strike' ? 0.5 : mode === 'stagger' ? -0.4 : 0
+      cloak.scale.setScalar(mode === 'dead' ? Math.max(0.001, 1 - clock * 1.4) : 1)
+    },
+    revive: () => cloak.scale.setScalar(1),
   }
 }
 
@@ -76,6 +105,8 @@ export type Hooks = {
   note: (at: THREE.Vector3, text: string) => void
   /** Seiva espalhada no chão: prende os pés de quem pisa. */
   pool: (at: Point) => void
+  /** O jogador aparou ou bloqueou o golpe. */
+  defended?: (monster: Monster) => void
   /** Chamado uma única vez por morte; é o único lugar de onde sai recompensa. */
   killed: (monster: Monster, drops: ItemId[]) => void
 }
@@ -97,6 +128,8 @@ export class Monster implements Target {
   private burnTick = 0
   private rooted = 0
   private hitPlayer = false
+  /** Criatura de prólogo fora de hora: não aparece, não ataca, não apanha. */
+  private hidden = false
   private evadeWait = 0
   private pending = 0
   private skipped = 0
@@ -115,13 +148,13 @@ export class Monster implements Target {
     this.wander = home
     this.radius = CREATURES[kind].radius
     this.hp = CREATURES[kind].hp
-    this.body = kind === 'dummy' ? dummy() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
+    this.body = kind === 'dummy' || kind === 'sentinel' ? dummy() : kind === 'specter' ? specter() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
     this.body.group.userData.crispActor = true
     this.position = new THREE.Vector3(home.x, height(home.x, home.z), home.z)
   }
 
   get alive(): boolean {
-    return this.mode !== 'dead'
+    return this.mode !== 'dead' && !this.hidden
   }
   get engaged(): boolean {
     return this.alive && !['idle', 'return'].includes(this.mode) && this.kind !== 'dummy'
@@ -140,6 +173,8 @@ export class Monster implements Target {
   /** Devolve falso quando o golpe passou no vazio. */
   hurt(damage: number, { heavy, flame, root }: Strike, from: Point): boolean {
     if (!this.alive) return false
+    // O boneco da capela serve para defender, não para apanhar.
+    if (this.kind === 'sentinel') return false
     const at = this.position.clone().add(new THREE.Vector3(0, 1.1, 0))
     const ready = this.mode === 'idle' || this.mode === 'chase'
     if (this.stats.trait === 'evade' && ready && this.evadeWait <= 0) {
@@ -208,7 +243,23 @@ export class Monster implements Target {
     this.yaw += Math.atan2(Math.sin(angle - this.yaw), Math.cos(angle - this.yaw)) * (1 - Math.exp(-rate * dt))
   }
 
-  update(dt: number, player: Player, shots: Shot[], scene: THREE.Object3D): void {
+  /** Esconde ou devolve uma criatura de prólogo. Diz se ela está fora de cena. */
+  private offstage(present: (event: string) => boolean): boolean {
+    const { prologue } = this.stats
+    if (!prologue) return false
+    // Quem acabou de cair termina de cair, mesmo que a missão já não peça mais nenhum.
+    const off = !present(prologue) && !(this.mode === 'dead' && this.clock < 3.2)
+    if (off && !this.hidden) {
+      this.cancel()
+      this.mode = 'idle'
+    } else if (!off && this.hidden) this.respawn()
+    this.hidden = off
+    if (off) this.body.group.visible = false
+    return off
+  }
+
+  update(dt: number, player: Player, shots: Shot[], scene: THREE.Object3D, present: (event: string) => boolean): void {
+    if (this.offstage(present)) return
     const { stats } = this
     const { trait } = stats
     this.clock += dt
@@ -237,7 +288,7 @@ export class Monster implements Target {
       if (Math.random() < dt * 6) this.hooks.effects.burst(this.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x7fd8e6, 1, { speed: 1, gravity: -2, bright: 1.4 })
     }
     const angle = Math.atan2(player.position.x - this.position.x, player.position.z - this.position.z)
-    const safe = player.mode === 'dead' || inHaven(player.position.x, player.position.z)
+    const safe = player.mode === 'dead' || (!stats.prologue && inHaven(player.position.x, player.position.z))
     const fromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z)
     if (this.kind === 'dummy') {
       if (this.mode === 'stagger' && this.clock > 0.5) this.enter('idle')
@@ -369,8 +420,10 @@ export class Monster implements Target {
   }
   private touch(player: Player): void {
     this.hitPlayer = true
-    if (inHaven(player.position.x, player.position.z)) return
-    if (player.receive(CREATURES[this.kind].damage, this.position) === 'parried') this.stagger()
+    if (!this.stats.prologue && inHaven(player.position.x, player.position.z)) return
+    const result = player.receive(this.stats.damage, this.position)
+    if (result === 'parried') this.stagger()
+    if (result === 'parried' || result === 'blocked') this.hooks.defended?.(this)
   }
   private respawn(): void {
     this.provoked = false
@@ -426,8 +479,8 @@ export class Bestiary {
     return hits
   }
 
-  update(dt: number, player: Player): void {
-    for (const monster of this.monsters) monster.update(dt, player, this.shots, this.group)
+  update(dt: number, player: Player, present: (event: string) => boolean = () => false): void {
+    for (const monster of this.monsters) monster.update(dt, player, this.shots, this.group, present)
     this.pools = this.pools.filter((pool) => {
       pool.life -= dt
       const { x, z } = player.position

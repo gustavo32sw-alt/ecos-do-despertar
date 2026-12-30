@@ -743,6 +743,17 @@ const PAINTERS: Record<ArtId, Painter> = {
     g.restore()
   },
 
+  silver_clapper(g) {
+    aura(g, 'rgba(214, 232, 255, 0.4)', 40)
+    g.beginPath()
+    g.arc(50, 18, 8, 0, Math.PI * 2)
+    g.lineWidth = 3.4
+    g.strokeStyle = '#c9d6e8'
+    g.stroke()
+    facet(g, [[46, 25], [54, 25], [56, 60], [44, 60]], lin(g, 44, 0, 56, 0, [[0, '#ffffff'], [0.5, '#b4c2d6'], [1, '#5d6c84']]))
+    facet(g, [[50, 56], [65, 68], [60, 83], [50, 87], [40, 83], [35, 68]], rad(g, 45, 66, 26, [[0, '#ffffff'], [0.5, '#c3d0e4'], [1, '#526079']]), 'rgba(255,255,255,0.7)', 1)
+  },
+
   miner_lamp(g) {
     aura(g, 'rgba(255, 186, 62, 0.42)', 43)
     // Lanterna de latão octogonal com núcleo de chama em losango

@@ -9,6 +9,7 @@ export const NPCS = {
   eldric: { name: 'Eldric', role: 'Arquivista da Essência' },
   bento: { name: 'Bento', role: 'Minerador' },
   varek: { name: 'Varek', role: 'Mercador das sombras' },
+  tomas: { name: 'Padre Tomás', role: 'Guardião da capela' },
 } as const
 export type NpcId = keyof typeof NPCS
 
@@ -65,6 +66,10 @@ export const TALKS: Talk[] = [
   { npc: 'varek', quest: 'QO1', status: 'Active', lines: ['Seguiu um papel velho até um buraco na hera. Gosto de gente assim: curiosa e um pouco mal aconselhada.', 'Varek. Vendo o que sobra e compro o que ninguém pergunta de onde veio. Moeda de verdade, coisa comum, nada que assombre.', 'Um conselho de graça: anda gente pagando caro por fragmentos de Essência. Azuis, que pulsam. Eu não vendo. E desconfie de quem vender.'] },
   { npc: 'varek', quest: 'Q10', status: 'Completed', lines: ['Um selo vazio, é? Então alguém já tinha comprador antes de roubar.', 'Não fui eu. Eu cobraria mais caro.'] },
   { npc: 'varek', lines: ['As outras bancas? Reservadas. Os donos ainda não chegaram a este mundo.', 'Olhe à vontade. Olhar é barato.'] },
+  { npc: 'tomas', quest: 'P1', status: 'ReadyToTurnIn', lines: ['O Badalo de Prata. Pensei que nunca mais o ouviria.', 'Ajoelhe-se não: fique de pé. A Ordem nunca pediu joelho, pediu palavra.', 'Sinta a Essência acordar e escolha o seu voto: Muralha, Vigília ou Fardo. Um só, e para sempre.'] },
+  { npc: 'tomas', quest: 'P1', status: 'Active', lines: ['O relicário... ele não reage assim há anos. Sou Tomás. Já fui da Vigília do Alvorecer.', 'Fé se mede segurando golpe. Segure a defesa na frente do boneco do adro, três vezes. No instante certo, você apara.', 'Depois acenda os braseiros. O que vier com o fogo, derrube. E traga o Badalo que caiu ao pé da torre.'] },
+  { npc: 'tomas', quest: 'P1', status: 'Completed', lines: ['Guarde o voto limpo. Há quem venda o nosso símbolo na cidade por duas moedas.'] },
+  { npc: 'tomas', lines: ['A capela está aberta. O sino é que anda calado.'] },
   { npc: 'bento', lines: ['O veio volta a crescer se a gente respeitar. Bata, espere, bata de novo.'] },
 ]
 

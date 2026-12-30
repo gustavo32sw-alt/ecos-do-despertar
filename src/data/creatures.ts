@@ -11,6 +11,8 @@ export type Creature = {
   /** Sem modelo importado, o corpo vem de `entities/forest-bodies.ts`. */
   model?: ModelName; texture?: TextureName; scale: number
   trait?: Trait
+  /** Só existe enquanto uma missão espera por este evento, e luta mesmo dentro da vila. */
+  prologue?: string
   /** Altura da barra de vida; ausente = 1,95 m. */
   tall?: number
   /** Distância máxima da toca antes de desistir; ausente = 30 m. */
@@ -38,6 +40,8 @@ export const CREATURES = {
   hare: { name: 'Lebre de Espinhos', scale: 1, tall: 1.5, trait: 'skittish', walk: 1.3, run: 5.5, style: 'charge', area: 0, ahead: 0, hp: 30, damage: 9, speed: 5.9, sight: 8, reach: 8, windup: 0.6, recover: 1.1, radius: 0.4, xp: 13, drops: [{ item: 'fur_tuft', chance: 0.65 }, { item: 'thorn_vine', chance: 0.4 }] },
   mudling: { name: 'Barrolho', scale: 1, tall: 1.85, trait: 'mud', leash: 15, walk: 0.8, run: 1.9, style: 'melee', area: 1.9, ahead: 1, hp: 88, damage: 15, speed: 2.6, sight: 6.5, reach: 2.2, windup: 1, recover: 1.5, radius: 0.7, xp: 26, drops: [{ item: 'smooth_pebble', chance: 0.65 }, { item: 'clay_heart', chance: 0.3 }] },
   fox: { name: 'Raposa de Pedra', scale: 1, tall: 1.5, trait: 'evade', walk: 1.4, run: 5, style: 'melee', area: 1.1, ahead: 1.1, hp: 42, damage: 11, speed: 5, sight: 13, reach: 1.9, windup: 0.55, recover: 1.2, radius: 0.45, xp: 20, drops: [{ item: 'russet_fur', chance: 0.55 }, { item: 'crystal_spine', chance: 0.35 }] },
+  sentinel: { name: 'Boneco da capela', scale: 1, prologue: 'block:sentinel', walk: 0, run: 0, style: 'melee', area: 1.6, ahead: 1.2, hp: 100, damage: 0, speed: 0, sight: 5, reach: 2.6, windup: 0.9, recover: 1.2, radius: 0.5, xp: 0, drops: [] },
+  specter: { name: 'Espectro de Cinza', scale: 1, tall: 2.1, prologue: 'kill:specter', walk: 1, run: 2.6, style: 'melee', area: 1.3, ahead: 1.1, hp: 34, damage: 7, speed: 2.6, sight: 16, reach: 1.9, windup: 0.85, recover: 1.4, radius: 0.5, xp: 10, drops: [] },
   dummy: { name: 'Boneco de treino', model: 'mob_bolota', texture: 'mobs.webp', scale: 1, walk: 0, run: 0, style: 'melee', area: 0, ahead: 0, hp: 40, damage: 0, speed: 0, sight: 0, reach: 0, windup: 0, recover: 0, radius: 0.5, xp: 0, drops: [] },
 } satisfies Record<string, Creature>
 export type CreatureId = keyof typeof CREATURES

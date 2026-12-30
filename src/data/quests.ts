@@ -14,7 +14,8 @@ export type Objective = {
   needs?: { item: ItemId; count: number; to: NpcId }
 }
 /** `ordered`: um objetivo só recebe marcador depois do anterior. */
-export type Route = { name?: string; objectives: Objective[]; turnIn?: NpcId; ordered?: boolean }
+/** `strict`: e, além do marcador, o evento só conta depois do anterior. */
+export type Route = { name?: string; objectives: Objective[]; turnIn?: NpcId; ordered?: boolean; strict?: boolean }
 export type Quest = { title: string; summary: string; routes: Route[]; reward: { gold: number; xp: number }; done: string; consumes?: ItemId[]
   /** Opcional: fica disponível depois desta quest e começa quando este evento acontece. Não entra na ordem do capítulo. */
   after?: string; starts?: string
@@ -129,6 +130,21 @@ export const QUESTS = {
     routes: [{ objectives: [{ id: 'map', text: 'Ler o mapa na câmara das ruínas', event: 'inspect:star_map', count: 1, target: 'star_map' }], turnIn: 'eldric' }],
     reward: { gold: 150, xp: 300 },
     done: 'Fim do Capítulo I',
+  },
+  P1: {
+    title: 'Eco no Campanário',
+    summary: 'O relicário trincado do Padre Tomás reagiu a você. Antes de consagrar uma arma, ele quer ver se a sua fé aguenta.',
+    classes: ['paladino'],
+    routes: [{ ordered: true, strict: true, objectives: [
+      { id: 'meet', text: 'Procurar o Padre Tomás, na capela', event: 'talk:tomas', count: 1, target: 'tomas' },
+      { id: 'drill', text: 'Defender golpes do boneco da capela', event: 'block:sentinel', count: 3, target: 'sentinel' },
+      { id: 'fire', text: 'Acender os braseiros do adro', event: 'light:brazier', count: 3, target: 'braziers' },
+      { id: 'ash', text: 'Vencer os Espectros de Cinza', event: 'kill:specter', count: 3, target: 'braziers' },
+      { id: 'clapper', text: 'Pegar o Badalo de Prata, ao pé da torre', event: 'pick:silver_clapper', count: 1, target: 'clapper' },
+    ], turnIn: 'tomas' }],
+    consumes: ['silver_clapper'],
+    reward: { gold: 30, xp: 80 },
+    done: 'Arma consagrada. Faça o seu voto',
   },
   QO1: {
     title: 'Rumores da noite',

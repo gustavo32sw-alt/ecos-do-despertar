@@ -11,6 +11,8 @@ export const current = (state: GameState): QuestId | undefined =>
 /** Opcionais e missões de classe em andamento, fora da ordem do capítulo. */
 export const side = (state: GameState): QuestId[] => ALL_QUESTS.filter((id) => !inChapter(quest(id)) && (state.quests[id].status === 'Active' || state.quests[id].status === 'ReadyToTurnIn'))
 
+const waiting = (state: GameState, id: QuestId, route: Route, o: Objective) => !!route.strict && route.objectives.slice(0, route.objectives.indexOf(o)).some((before) => !isDone(state, id, before))
+
 /** Aplica um evento de gameplay. Eventos que nenhuma quest ativa espera são ignorados. */
 export function emit(state: GameState, event: string): QuestNews[] {
   const news: QuestNews[] = []
@@ -23,7 +25,7 @@ export function emit(state: GameState, event: string): QuestNews[] {
     if (entry.status === 'Active') {
       for (const route of quest(id).routes) {
         for (const objective of route.objectives) {
-          if (objective.event !== event || isDone(state, id, objective)) continue
+          if (objective.event !== event || isDone(state, id, objective) || waiting(state, id, route, objective)) continue
           entry.progress[objective.id] = (entry.progress[objective.id] ?? 0) + 1
           news.push({ type: 'progress', quest: id, text: describe(state, id, objective) })
           if (!route.objectives.every((o) => isDone(state, id, o))) continue
@@ -76,7 +78,7 @@ export function tracked(state: GameState, id: QuestId): Tracked[] {
 
 /** Alguma quest ativa ainda espera por este evento? Decide quando um objeto de história aparece. */
 export function wanted(state: GameState, event: string): boolean {
-  return ALL_QUESTS.some((id) => state.quests[id].status === 'Active' && quest(id).routes.some((r) => r.objectives.some((o) => o.event === event && !isDone(state, id, o))))
+  return ALL_QUESTS.some((id) => state.quests[id].status === 'Active' && quest(id).routes.some((r) => r.objectives.some((o) => o.event === event && !isDone(state, id, o) && !waiting(state, id, r, o))))
 }
 
 /** Os selos das ruínas acendem na ordem das inscrições. Um toque errado apaga tudo; a Raiz sempre recomeça. */

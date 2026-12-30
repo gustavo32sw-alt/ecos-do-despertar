@@ -346,6 +346,8 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           dist,
         )
       }
+      // A ordem das distâncias segue a de criação das linhas: capítulo primeiro, como em `targets`.
+      const main = lines.map(makeLine)
       const more = extra.flatMap(({ other, steps }) => [
         h('div', 'q-subhead', diamond('solid'), `${(QUESTS[other] as Quest).classes ? 'Classe' : 'Opcional'}: ${QUESTS[other].title}`),
         ...steps.map(makeLine),
@@ -361,7 +363,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           : false
         questBox.replaceChildren(
           h('div', 'q-head', h('h3', '', diamond('solid'), QUESTS[id].title), h('span', 'q-tag', `Nv.${state.level}`)),
-          h('div', 'q-body', ...lines.map(makeLine), hint, ...more),
+          h('div', 'q-body', ...main, hint, ...more),
         )
       }
     }
@@ -1394,8 +1396,9 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
           ),
         )
       const { light, heavy } = ARMS[CLASSES[state.class].arm]
-      // Provisório: quando o prólogo existir, o voto passa a ser feito no fim dele.
       const vows = () => {
+        if (state.vow) return [h('h3', 'sec', `Voto · ${VOWS[state.vow].name}`), h('p', 'hint', VOWS[state.vow].text)]
+        if (state.quests.P1.status !== 'Completed') return [h('h3', 'sec', 'Voto'), h('p', 'hint', 'Feito ao fim do prólogo, na capela do Padre Tomás.')]
         const group = h('div', 'choices three')
         for (const id of Object.keys(VOWS) as VowId[]) {
           const b = button(VOWS[id].name, () => {
@@ -1405,10 +1408,9 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
             page.querySelector<HTMLButtonElement>(`[data-vow=${id}]`)?.focus()
           })
           b.dataset.vow = id
-          b.setAttribute('aria-pressed', String(state.vow === id))
           group.append(b)
         }
-        return [h('h3', 'sec', 'Voto'), group, h('p', 'hint', state.vow ? VOWS[state.vow].text : 'Nenhum voto feito ainda.')]
+        return [h('h3', 'sec', 'Faça o seu voto'), group, ...Object.values(VOWS).map((v) => h('p', 'hint', `${v.name}: ${v.text}`)), h('p', 'hint', 'O voto não pode ser desfeito.')]
       }
       page.append(
         h('div', 'page-head', h('div', '', h('h2', '', 'Habilidades'), h('p', 'sub', `${CLASSES[state.class].name} · Essência: ${ESSENCES[state.essence].name}`))),
