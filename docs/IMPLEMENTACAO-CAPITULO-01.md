@@ -71,7 +71,7 @@
 
 ## Desempenho e visual (30/12/2026)
 
-- Modo padrão (240 linhas): cenário e personagens são desenhados uma vez cada; antes, a cena inteira ia também em resolução cheia só para recortar os personagens. O contorno dos personagens, que se perdia nesse recorte, voltou.
+- O modo de cenário em 240 linhas foi removido em 30/12; o padrão é a qualidade Alta, em resolução cheia.
 - Frustum culling: árvores, plantas, grama, moradores e criaturas fora da câmera não são desenhados. Árvore às costas perto do jogador fica só na sombra, em versão leve, para a sombra não piscar ao girar.
 - Occlusion culling: rocha (mina), relevo e casas fechadas escondem moradores, criaturas e peças pequenas. Árvores e a mata inteira não entram nessa conta.
 - LOD: árvore leve ao longe (já existia); grama rareia de 26 a 62 m; contorno de personagem sai a 30 m; criatura a mais de 35 m anima a cada três quadros; peça menor que 2 linhas de imagem não é desenhada.

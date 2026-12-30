@@ -183,7 +183,6 @@ export class Monster implements Target {
     this.radius = CREATURES[kind].radius
     this.hp = CREATURES[kind].hp
     this.body = ['dummy', 'sentinel', 'striker', 'mark'].includes(kind) ? dummy() : kind === 'specter' ? specter() : kind === 'sensei' ? sensei() : this.stats.model ? animated(kind, this.stats.model, this.stats.texture!) : forestBody(kind)
-    this.body.group.userData.crispActor = true
     this.position = new THREE.Vector3(home.x, height(home.x, home.z), home.z)
   }
 

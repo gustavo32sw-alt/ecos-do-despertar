@@ -68,7 +68,6 @@ export class Tharok implements Target {
     this.hooks = hooks
     this.glowing.vertexColors = true
     this.group = new THREE.Group().add(this.actor.group)
-    this.group.userData.crispActor = true
     this.actor.play('Idle')
     this.actor.group.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return

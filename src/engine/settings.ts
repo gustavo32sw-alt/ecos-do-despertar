@@ -11,7 +11,7 @@ export type Action = keyof typeof ACTIONS
 
 const defaults = {
   keys: Object.fromEntries(Object.entries(ACTIONS).map(([id, [, code]]) => [id, code])) as Record<Action, string>,
-  sensitivity: 1, sfx: 0.7, ambience: 0.5, text: 1, visualVersion: 1, quality: 240, calm: false,
+  sensitivity: 1, sfx: 0.7, ambience: 0.5, text: 1, quality: 1.5, calm: false,
 }
 export type Settings = typeof defaults
 const KEY = 'ecos-do-despertar-ajustes'
@@ -19,7 +19,8 @@ const KEY = 'ecos-do-despertar-ajustes'
 function read(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
-    return { ...defaults, ...saved, visualVersion: 1, quality: saved.visualVersion === 1 ? (saved.quality ?? 240) : 240, keys: { ...defaults.keys, ...saved.keys } }
+    // Quem guardou o antigo modo de 240 linhas, que saiu do jogo, volta para o padrão.
+    return { ...defaults, ...saved, quality: saved.quality && saved.quality <= 2 ? saved.quality : defaults.quality, keys: { ...defaults.keys, ...saved.keys } }
   } catch {
     return { ...defaults, keys: { ...defaults.keys } }
   }

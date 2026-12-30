@@ -1466,7 +1466,7 @@ export function createUi(root: HTMLElement, valley: HTMLCanvasElement, mine: HTM
       const quality = h(
         'select',
         '',
-        ...([[240, 'Cenário 240p · personagens nítidos'], [0.75, 'Leve'], [1, 'Média'], [1.5, 'Alta'], [2, 'Máxima']] as const).map(([v, t]) => {
+        ...([[0.75, 'Leve'], [1, 'Média'], [1.5, 'Alta'], [2, 'Máxima']] as const).map(([v, t]) => {
           const o = h('option', '', t)
           o.value = String(v)
           o.selected = settings.quality === v

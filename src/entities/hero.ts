@@ -105,7 +105,6 @@ export class Hero {
 
   /** `who` são as escolhas do jogador; sem elas, o modelo sai como foi feito. */
   constructor(model: CharacterName, prop?: 'sword' | 'hammer' | 'staff' | 'bow', who?: Choice) {
-    this.group.userData.crispActor = true
     const ownHair = !who || who.look.style === OWN_HAIR[who.body].style
     const body = instantiate(model, (name) => {
       if (name === 'cabelo' && !ownHair) return undefined
